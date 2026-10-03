@@ -152,6 +152,11 @@ def checks() -> tuple[Check, ...]:
 
 def run_check(check: Check) -> Outcome:
     env = {**os.environ, **dict(check.env)}
+    if check.argv[:2] == ("bosn", "run"):
+        # bosn.toml mounts the tree read-only at /work and a volume at
+        # /work/target; Docker cannot create that mountpoint inside a
+        # read-only bind, so a fresh worktree needs the (ignored) directory.
+        (ROOT / "target").mkdir(exist_ok=True)
     start = time.monotonic()
     with tempfile.NamedTemporaryFile(
         "w+", prefix="local-gate-", suffix=".log", delete=False
