@@ -23,9 +23,110 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # zackees/ci.yml#166/#190/#198 (GATE-002/003/008/010): every other job needs
+  # this one. A PR head that never passed `ci-lint local-gate run` fails here
+  # in seconds; an attested head inside local-gate.toml's [gate.trust] policy
+  # gets `skip_<job>` = 'true' for each job whose every gate in
+  # ci-attestations.yml carries a valid `Ci-Attestation:` trailer. Never
+  # 'true' on push, schedule or dispatch: main always runs everything.
+  ci-mode:
+    name: CI mode
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      trusted: ${{ steps.gate.outputs.trusted }}
+      skip_gate-static: ${{ steps.gate.outputs.skip_gate-static }}
+      skip_linux-quick: ${{ steps.gate.outputs.skip_linux-quick }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          # Full history: GATE-008 reads the base commit's local-gate.toml and
+          # diffs the PR from its merge base.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # ci_lint at ci/local_gate.py's CI_LINT_REF, fetched outside the tree so
+      # no repository check ever sees it.
+      - name: Fetch ci_lint
+        run: |
+          git init -q "$RUNNER_TEMP/ci-lint"
+          git -C "$RUNNER_TEMP/ci-lint" fetch -q --depth 1 https://github.com/zackees/ci.yml c10ef7b229c551bb5dfacf95b634e87c6dbc2a8e
+          git -C "$RUNNER_TEMP/ci-lint" checkout -q FETCH_HEAD
+      - name: Local gate attestation
+        id: gate
+        run: PYTHONPATH="$RUNNER_TEMP/ci-lint" python3 -m ci_lint local-gate verify --repo . --trust --github-output
+      # GATE-010 side entries: each valid attestation on a main commit as its
+      # own tiny cache entry under an ancestor-defining key
+      # (`<gate>-m<n>-<sha10>`), so later runs can tell which commits are
+      # known good (`ci-lint attest resolve --require-gate`). Main only, like
+      # every cache save here (#1216): main-scoped entries are the ones every
+      # PR can read.
+      - name: Attestation side entries
+        id: attest
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: PYTHONPATH="$RUNNER_TEMP/ci-lint" python3 -m ci_lint attest keys --out-dir "$RUNNER_TEMP/attest" --github-output
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_0 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_0 }}
+          key: ${{ steps.attest.outputs.key_0 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_1 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_1 }}
+          key: ${{ steps.attest.outputs.key_1 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_2 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_2 }}
+          key: ${{ steps.attest.outputs.key_2 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_3 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_3 }}
+          key: ${{ steps.attest.outputs.key_3 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_4 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_4 }}
+          key: ${{ steps.attest.outputs.key_4 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_5 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_5 }}
+          key: ${{ steps.attest.outputs.key_5 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_6 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_6 }}
+          key: ${{ steps.attest.outputs.key_6 }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.attest.outputs.key_7 != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.attest.outputs.path_7 }}
+          key: ${{ steps.attest.outputs.key_7 }}
+
+  # GATE-001 mirror: exactly `ci/local_gate.py --lane static`, the local
+  # gate's build-free guards. Seconds, beside the Linux build.
+  gate-static:
+    name: Gate static
+    needs: ci-mode
+    if: ${{ needs.ci-mode.outputs.skip_gate-static != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Local gate (static lane)
+        run: uv run --no-project --python 3.11 python ci/local_gate.py --lane static
+
   linux-quick:
     name: Linux x64 checks
-    if: ${{ github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && inputs.full) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full')) }}
+    needs: ci-mode
+    if: ${{ needs.ci-mode.outputs.skip_linux-quick != 'true' && github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && inputs.full) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full')) }}
     uses: ./.github/workflows/ci-preflight.yml
     with:
       os: ubuntu-24.04
@@ -35,33 +136,38 @@ jobs:
       dylint: true
 
   linux-full:
+    needs: ci-mode
     name: Linux full matrix
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full')) }}
     uses: ./.github/workflows/ci-linux.yml
 
   macos:
+    needs: ci-mode
     name: macOS tests
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-mac') || contains(github.event.pull_request.labels.*.name, 'ci-full'))) }}
     uses: ./.github/workflows/ci-macos.yml
 
   windows:
+    needs: ci-mode
     name: Windows tests
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-windows') || contains(github.event.pull_request.labels.*.name, 'ci-full'))) }}
     uses: ./.github/workflows/ci-windows.yml
 
   coverage:
+    needs: ci-mode
     name: Linux coverage
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full')) }}
     uses: ./.github/workflows/coverage.yml
 
   all-features:
+    needs: ci-mode
     name: Windows and macOS all-features tests
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full')) }}
     uses: ./.github/workflows/ci-all-features.yml
 
   cache-budget:
     name: Cache budget maintenance
-    needs: [linux-full, macos, windows, coverage, all-features]
+    needs: [ci-mode, linux-full, macos, windows, coverage, all-features]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions:
       actions: write

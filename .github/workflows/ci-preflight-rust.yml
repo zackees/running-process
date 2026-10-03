@@ -243,4 +243,4 @@ jobs:
       # build-time path, so extracting anywhere else (nextest's default temp
       # directory) leaves them spawning a file that does not exist.
       - name: Rust unit and integration tests (${{ inputs.features }})
-        run: cargo-nextest nextest run --archive-file "${{ runner.temp }}/nextest-archive/nextest-${{ inputs.label }}.tar.zst" --extract-to "${{ github.workspace }}" --extract-overwrite --workspace-remap "${{ github.workspace }}" --profile aarch64-musl-archive
+        run: cargo-nextest nextest run --archive-file "${{ runner.temp }}/nextest-archive/nextest-${{ inputs.label }}.tar.zst" --extract-to "${{ github.workspace }}" --extract-overwrite --workspace-remap "${{ github.workspace }}" --profile aarch64-musl-archive  # ci-lint: allow RUST-001 archive replay on the ARM test host; no compile, soldr cannot prepare musl on ARM (soldr#3296)

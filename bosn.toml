@@ -33,3 +33,9 @@ cmd = "bash ./lint"
 [task.test]
 stack = "linux"
 cmd = "bash ./test"
+
+# The local gate's `contracts` lane (ci/local_gate.py): the preflight's
+# minimal-feature contract stages and the every-binary daemon build.
+[task.contracts]
+stack = "linux"
+cmd = "python3 ci/local_gate.py --container-stage contracts"

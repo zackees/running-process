@@ -83,7 +83,7 @@ jobs:
           linker: platform-default
 
       - name: Install nightly toolchain
-        run: rustup toolchain install nightly --profile minimal
+        run: rustup toolchain install nightly --profile minimal  # ci-lint: allow RUST-001 cargo-fuzz job not yet migrated to soldr; tracked as a follow-up
 
       - name: Restore fuzz corpus
         id: fuzz-corpus

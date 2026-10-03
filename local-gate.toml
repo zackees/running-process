@@ -1,0 +1,65 @@
+# running-process's local gate (zackees/ci.yml#166/#177/#190/#198,
+# GATE-001..010).
+#
+# Before every push, from a clean, committed tree:
+#
+#   flock ~/.clud/tmp/fleet-heavy.lock \
+#     uvx --from git+https://github.com/zackees/ci.yml@c10ef7b229c551bb5dfacf95b634e87c6dbc2a8e ci-lint local-gate run
+#
+# runs the lanes below (ci/local_gate.py) and, on success, stamps HEAD with a
+# tree-bound `Local-Gate:` trailer plus one `Ci-Attestation:` trailer per gate
+# in ci-attestations.yml. CI's `ci-mode` job verifies them.
+[gate]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py"]
+# The remote `Gate static` job runs `ci/local_gate.py --lane static` and
+# nothing else.
+mirrors = ["ci.yml:gate-static"]
+verify = "ci.yml:ci-mode"
+mode = "enforce"
+
+# GATE-007 lanes, split along input boundaries. A lane is reused when its
+# inputs (the tree minus `exclude`, plus the mandatory inputs) match a
+# recorded pass.
+[gate.lanes.static]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "static"]
+tools = ["uv"]
+
+[gate.lanes.dylint]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "dylint"]
+tools = ["uv", "soldr"]
+exclude = ["docs/**", "*.md", "tests/**", "src/running_process/**", ".github/**", "docker/**", "examples/**"]
+
+[gate.lanes.lint]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "lint"]
+tools = ["uv", "bosn", "docker"]
+exclude = ["docs/**", "*.md", ".github/**", "examples/**"]
+
+[gate.lanes.tests]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "tests"]
+tools = ["uv", "bosn", "docker"]
+exclude = ["docs/**", "*.md", ".github/**"]
+
+[gate.lanes.contracts]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "contracts"]
+tools = ["uv", "bosn", "docker"]
+exclude = ["docs/**", "*.md", ".github/**", "tests/**", "examples/**"]
+
+# GATE-008/010: an attested PR head inside this policy skips the remote
+# Linux x64 quick gate (~14 min median) and its static mirror. Decided by
+# `ci-lint local-gate verify --trust` from THIS file as committed on the PR
+# base; fails closed (fork, non-writer, `ci-full` label, unattested gate,
+# changed surface, audit sample). Pushes to main always run everything.
+[gate.trust]
+mode = "enforce"
+skip = ["ci.yml:gate-static", "ci.yml:linux-quick"]
+covered-by = { "ci.yml:linux-quick" = ["static", "dylint", "lint", "tests", "contracts"] }
+# Files only the skipped jobs run: a change can only be validated remotely.
+surfaces = [
+  ".github/workflows/ci-preflight.yml",
+  "ci/run_logged.py",
+  "ci/build_wheel.py",
+  "ci/kernel_substrate_timing.py",
+  "ci/terminal_capability_report.py",
+  "ci/servicedef_proof.py",
+  "ci/install_musl_tools.sh",
+]

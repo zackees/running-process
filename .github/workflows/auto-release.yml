@@ -784,7 +784,7 @@ jobs:
               continue
             fi
             echo "publishing $crate $RP_VERSION"
-            cargo publish --allow-dirty --no-verify -p "$crate"
+            cargo publish --allow-dirty --no-verify -p "$crate"  # ci-lint: allow RUST-001 crates.io upload of a prebuilt, already-tested tree; no compile (--no-verify)
           done
 
   publish-release:

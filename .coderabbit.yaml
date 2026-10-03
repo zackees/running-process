@@ -1,0 +1,9 @@
+# zackees/ci.yml GATE-012: CodeRabbit is a GitHub App that act cannot run, so
+# it never gates a PR here: no automatic review, no commit status, no
+# auto-approve. Ask for a review explicitly with `@coderabbitai review`.
+reviews:
+  auto_review:
+    enabled: false
+  commit_status: false
+  fail_commit_status: false
+  request_changes_workflow: false

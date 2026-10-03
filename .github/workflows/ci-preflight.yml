@@ -311,9 +311,9 @@ jobs:
             done
           fi
           echo "::group::Rust toolchain diagnostics"
-          command -v rustup >/dev/null 2>&1 && rustup show || true
-          command -v rustc >/dev/null 2>&1 && rustc -Vv || true
-          command -v cargo >/dev/null 2>&1 && cargo -V || true
+          command -v soldr >/dev/null 2>&1 && soldr rustup show || true
+          command -v soldr >/dev/null 2>&1 && soldr rustc -Vv || true
+          command -v soldr >/dev/null 2>&1 && soldr cargo -V || true
           echo "::endgroup::"
 
       - name: Upload failure logs
@@ -379,7 +379,7 @@ jobs:
         if: ${{ inputs.dylint && steps.dylint-tools.outputs.cache-hit != 'true' }}
         env:
           CARGO_BIN: cargo
-        run: rustup run 1.95.0 "$CARGO_BIN" install cargo-dylint@6.0.1 dylint-link@6.0.1 --locked --force
+        run: rustup run 1.95.0 "$CARGO_BIN" install cargo-dylint@6.0.1 dylint-link@6.0.1 --locked --force  # ci-lint: allow RUST-001 dylint: soldr shims break cargo-dylint library discovery (zackees/soldr#3483)
 
       # #1216: save only on main; PR runs restore main's entry.
       - name: Save Dylint 6.0.1 tools
@@ -410,7 +410,7 @@ jobs:
         env:
           CARGO_BIN: cargo
           CARGO_TARGET_DIR: ${{ runner.temp }}/running-process-dylint-target/fixtures
-        run: rustup run nightly-2026-04-16 "$CARGO_BIN" test --locked
+        run: rustup run nightly-2026-04-16 "$CARGO_BIN" test --locked  # ci-lint: allow RUST-001 dylint: soldr shims break cargo-dylint library discovery (zackees/soldr#3483)
 
       - name: Dylint platform-boundary fixture
         if: ${{ inputs.dylint }}
@@ -423,7 +423,7 @@ jobs:
         env:
           CARGO_BIN: cargo
           CARGO_TARGET_DIR: ${{ runner.temp }}/running-process-dylint-target/fixtures
-        run: rustup run nightly-2026-04-16 "$CARGO_BIN" test --locked
+        run: rustup run nightly-2026-04-16 "$CARGO_BIN" test --locked  # ci-lint: allow RUST-001 dylint: soldr shims break cargo-dylint library discovery (zackees/soldr#3483)
 
       - name: Dylint workspace gate
         if: ${{ inputs.dylint }}
@@ -431,8 +431,8 @@ jobs:
           CARGO_BIN: cargo
           CARGO_TARGET_DIR: ${{ runner.temp }}/running-process-dylint-target
         run: |
-          rustup run nightly-2026-04-16 "$CARGO_BIN" dylint --all --workspace
-          rustup run nightly-2026-04-16 "$CARGO_BIN" dylint --path lints --pattern running-process-platform-boundary --workspace
+          rustup run nightly-2026-04-16 "$CARGO_BIN" dylint --all --workspace  # ci-lint: allow RUST-001 dylint: soldr shims break cargo-dylint library discovery (zackees/soldr#3483)
+          rustup run nightly-2026-04-16 "$CARGO_BIN" dylint --path lints --pattern running-process-platform-boundary --workspace  # ci-lint: allow RUST-001 dylint: soldr shims break cargo-dylint library discovery (zackees/soldr#3483)
 
       # #1216: save only on main; PR runs restore main's entry.
       - name: Save Dylint target
