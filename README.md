@@ -802,3 +802,5 @@ python scripts/terminate_tracked_processes.py
 - `RunningProcess(..., use_pty=True)` is no longer the preferred path; use `RunningProcess.pseudo_terminal(...)` for PTY sessions.
 - On supported Windows builds, PTY support is provided by the native Rust extension rather than a Python `winpty` fallback.
 - The test suite checks that `running_process.__version__`, package metadata, and manifest versions stay in sync.
+
+# gate baseline probe
