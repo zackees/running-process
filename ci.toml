@@ -7,9 +7,8 @@
 # existing workflows and the live cache listing, not inferred -- where the YAML
 # and this file disagree, the YAML is right and this file is the bug.
 #
-# `[local.gate]` is deliberately ABSENT. This repository declares its gate in
-# `local-gate.toml`, and declaring both is a GATE-001 violation: two
-# declarations can drift apart.
+# The gate and its qualified reusable-workflow replay are declared together
+# under `[local.gate]` below. Keep one declaration so policy cannot drift.
 schema  = 3
 profile = "rust-pypi-app"
 linter  = "zackees/ci.yml@86b63937960d00655f7ef3752ef6f15b6b06f35b"
@@ -136,8 +135,7 @@ mode          = "ancestor"
 max-age-hours = 168
 
 # ── Local runs ───────────────────────────────────────────────────────────────
-# Only the runner is declared; the gate itself lives in `local-gate.toml`, and
-# declaring `[local.gate]` here as well would be GATE-001.
+# Local runner selection; the gate and replay declarations follow below.
 [local]
 runner = "bosn-act"
 lanes  = ["precheck"]
@@ -169,3 +167,132 @@ platform-code     = ["crates/running-process-platform-internal/src/**", "src/run
 # ── Publish ──────────────────────────────────────────────────────────────────
 [publish]
 pypi = { auth = "oidc", environment = "pypi", mode = "mock" }
+
+# ── Local gate (moved verbatim from local-gate.toml) ─────────────────────────
+# `ci_lint.local_gate._load_gate_config` prefers ci.toml's [local.gate]
+# whenever that table EXISTS, so declaring the replay sections below REQUIRES
+# the whole gate config to live here too -- hence the move, not an addition.
+[local.gate]
+run = [
+  "uv",
+  "run",
+  "--no-project",
+  "--python",
+  "3.11",
+  "python",
+  "ci/local_gate.py",
+]
+verify = "ci.yml:ci-mode"
+mode = "enforce"
+
+[local.gate.lanes.linux-quick]
+run = [
+  "uv",
+  "run",
+  "--no-project",
+  "--python",
+  "3.11",
+  "python",
+  "ci/local_gate.py",
+]
+tools = ["bosn", "docker"]
+# No exclusions until input-reuse evidence proves them safe.
+
+[local.gate.trust]
+mode = "enforce"
+skip = ["ci.yml:linux-quick"]
+covered-by = { "ci.yml:linux-quick" = ["linux-quick"] }
+surfaces = [
+  "ci/**",
+  "lints/**",
+  ".config/nextest.toml",
+  "Cargo.lock",
+  "rust-toolchain.toml",
+  "bosn.toml",
+]
+full-labels = ["ci-full", "ci-integration"]
+audit-rate = 10
+
+# `linux-quick` is a REUSABLE-WORKFLOW call into ci-preflight.yml. Without
+# these declarations bosn replays the whole caller and exits 3 with
+# `conclusion: "incomplete"` and `reason: "reusable workflows require
+# qualified execution identity"` -- even when every job and every step
+# succeeded (`jobs: {total 4, completed 4, failed 0}`). Declaring the
+# callee's inner jobs gives each a qualified execution identity, the same
+# shape kernal-api's gate uses.
+[local.gate.replay]
+repository = "zackees/running-process"
+workflow = "ci.yml"
+mode = "minimal"
+
+[[local.gate.replay.jobs]]
+source-job = "ci.yml:ci-mode"
+key = "CI/CI mode"
+steps = [
+  "Checkout candidate source",
+  "Checkout pinned ci-lint",
+  "Local gate attestation",
+]
+lanes = ["linux-quick"]
+
+[[local.gate.replay.jobs]]
+source-job = "ci-preflight.yml:preflight"
+key = "Linux x64 checks/CI Preflight (Reusable)/preflight (linux-x86)"
+steps = [
+  "Checkout candidate source",
+  "Set up python",
+  "Set up uv",
+  "Restore venv",
+  "Set up soldr (toolchain + build cache)",
+  "Install cargo-nextest",
+  "Sync venv (frozen, no project install)",
+  "Save venv",
+  "cargo build (workspace + all-targets, debug, --features client)",
+  "Dev wheel build",
+  "Lint",
+  "Record kernel substrate timing",
+  "Async semantic capture contract (kernel substrate)",
+  "Direct backend identity contract",
+  "Frame v1 codec contract",
+  "Daemon registration contract",
+  "Daemon registration v2 writer contract",
+  "Upload kernel substrate timing",
+  "Terminal graphics capability matrix",
+  "Report terminal graphics capability matrix",
+  "Unit Tests",
+  "Broker Hello perf guard",
+  "Integration Tests",
+  "Build all binaries (daemon feature)",
+  "Clear stale servicedef state",
+  "Servicedef install-path proof",
+  "Upload servicedef proof evidence",
+  "Check Rust API docs",
+  "Display failure diagnostics",
+  "Upload failure logs",
+  "Upload terminal capability matrix",
+]
+lanes = ["linux-quick"]
+
+[[local.gate.replay.jobs]]
+source-job = "ci-preflight.yml:dylint"
+key = "Linux x64 checks/CI Preflight (Reusable)/dylint (linux-x86)"
+steps = [
+  "Checkout candidate source",
+  "Set up managed Dylint tools and compiler cache",
+  "Dylint negative fixture",
+  "Dylint platform-boundary fixture",
+  "Dylint workspace gate",
+]
+lanes = ["linux-quick"]
+
+[[local.gate.replay.jobs]]
+source-job = "ci-preflight.yml:lint-gates"
+key = "Linux x64 checks/CI Preflight (Reusable)/lint gates (linux-x86)"
+steps = ["Require preflight and requested Dylint to have passed"]
+lanes = ["linux-quick"]
+
+[[local.gate.replay.selections]]
+lane = "linux-quick"
+job = "linux-quick"
+event = "pull_request"
+inputs = { os = "ubuntu-24.04", label = "linux-x86", rustdoc = "false", integration-test = "false", dylint = "true" }
