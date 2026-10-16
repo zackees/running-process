@@ -38,6 +38,12 @@ thiserror = "2"
 # refuses bincode serialization (broker wire stays prost-only).
 [workspace.lints.clippy]
 disallowed_methods = "deny"
+# Async hazards: a sync guard held across `.await` can deadlock the daemon
+# runtime or block a worker thread. Type list lives in clippy.toml.
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+await_holding_invalid_type = "deny"
+large_futures = "warn"
 
 [workspace.lints.rust]
 # Coverage builds select these repository-owned branches in binaries and

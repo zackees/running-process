@@ -11,3 +11,14 @@ disallowed-methods = [
     { path = "bincode::serialize_into", reason = "use prost-encoded protobuf — bincode wire format is not frozen for v1" },
     { path = "bincode::deserialize_from", reason = "use prost-encoded protobuf — bincode wire format is not frozen for v1" },
 ]
+
+# Types that must never be held across an `.await` point
+# (enforced by clippy::await_holding_invalid_type, see Cargo.toml).
+await-holding-invalid-types = [
+    { path = "std::sync::MutexGuard", reason = "std mutex guard blocks the async worker; drop before .await or use tokio::sync::Mutex" },
+    { path = "std::sync::RwLockReadGuard", reason = "std rwlock guard blocks the async worker; drop before .await" },
+    { path = "std::sync::RwLockWriteGuard", reason = "std rwlock guard blocks the async worker; drop before .await" },
+    { path = "std::cell::Ref", reason = "RefCell borrow across .await panics on re-entrant borrow" },
+    { path = "std::cell::RefMut", reason = "RefCell borrow across .await panics on re-entrant borrow" },
+    { path = "rusqlite::Transaction", reason = "blocking SQLite transaction holds the DB write lock; finish it before .await" },
+]
