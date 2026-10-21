@@ -22,7 +22,7 @@ from typing import TypeAlias
 
 JsonValue: TypeAlias = str | int | float | bool | list["JsonValue"] | dict[str, "JsonValue"] | None
 ROOT = Path(__file__).resolve().parents[1]
-CI_LINT_REF = "86b63937960d00655f7ef3752ef6f15b6b06f35b"
+CI_LINT_REF = "96ba9f2df5b6c16d4fc933ee9dc2dbab7c47b46e"
 WORKFLOW = ".github/workflows/ci.yml"
 SELECTED_JOB = "linux-quick"
 

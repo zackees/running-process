@@ -11,7 +11,7 @@
 # under `[local.gate]` below. Keep one declaration so policy cannot drift.
 schema  = 3
 profile = "rust-pypi-app"
-linter  = "zackees/ci.yml@86b63937960d00655f7ef3752ef6f15b6b06f35b"
+linter  = "zackees/ci.yml@96ba9f2df5b6c16d4fc933ee9dc2dbab7c47b46e"
 
 # ── Platforms ────────────────────────────────────────────────────────────────
 # Cross-compiled from Linux, executed on its own runner. The `group` drives the
@@ -221,6 +221,9 @@ audit-rate = 10
 # callee's inner jobs gives each a qualified execution identity, the same
 # shape kernal-api's gate uses.
 [local.gate.replay]
+qualified = true
+report-source = "stdout"
+provider-query = ["bosn", "ci", "runners", "list", "--json"]
 repository = "zackees/running-process"
 workflow = "ci.yml"
 mode = "minimal"
@@ -294,5 +297,5 @@ lanes = ["linux-quick"]
 [[local.gate.replay.selections]]
 lane = "linux-quick"
 job = "linux-quick"
-event = "pull_request"
-inputs = { os = "ubuntu-24.04", label = "linux-x86", rustdoc = "false", integration-test = "false", dylint = "true" }
+event = "workflow_dispatch"
+inputs = { full = "false" }

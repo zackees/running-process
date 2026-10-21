@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: zackees/ci.yml
-          ref: 86b63937960d00655f7ef3752ef6f15b6b06f35b
+          ref: 96ba9f2df5b6c16d4fc933ee9dc2dbab7c47b46e
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
