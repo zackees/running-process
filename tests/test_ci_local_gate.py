@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -53,10 +53,14 @@ class LocalGateProofTests(unittest.TestCase):
             patch.object(local_gate, "_static_checks"),
             patch.object(local_gate.platform, "machine", return_value="x86_64"),
             patch.object(local_gate, "proof_error", return_value=None),
-            patch.object(local_gate, "run_captured", side_effect=[
-                local_gate.Captured(0, "linux x86_64"),
-                local_gate.Captured(0, "Bosn diagnostic\n" + receipt + "\n"),
-            ]),
+            patch.object(
+                local_gate,
+                "run_captured",
+                side_effect=[
+                    local_gate.Captured(0, "linux x86_64"),
+                    local_gate.Captured(0, "Bosn diagnostic\n" + receipt + "\n"),
+                ],
+            ),
             redirect_stdout(output),
         ):
             self.assertEqual(0, local_gate.main([]))

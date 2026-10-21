@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         error = fidelity_error(platform.machine(), daemon.output, daemon.returncode)
         if error:
             raise ValueError(error)
-        print("local gate: replaying Linux quick through Bosn", flush=True)
+        print("local gate: replaying Linux quick through Bosn", file=sys.stderr, flush=True)
         result = run_captured(command())
         logs = ROOT / "target" / "local-gate-logs"
         logs.mkdir(parents=True, exist_ok=True)
@@ -287,7 +287,13 @@ def main(argv: list[str] | None = None) -> int:
         if result.returncode or error:
             print(result.output[-12000:])
             raise ValueError(error or f"Bosn exited {result.returncode}")
-        print("local gate: Linux quick passed with clean source and executed-step proof")
+        print(
+            "local gate: Linux quick passed with clean source and executed-step proof",
+            file=sys.stderr,
+        )
+        # The outer verifier independently validates the unchanged Bosn receipt.
+        # Keep stdout a single JSON document, with human diagnostics on stderr.
+        print(next(line for line in result.output.splitlines() if line.startswith("{")))
         return 0
     except (OSError, ValueError) as error:
         print(f"local gate: {error}")
