@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import io
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
@@ -39,6 +42,25 @@ class LocalGateProofTests(unittest.TestCase):
 
     def test_complete_native_receipt_proves_the_selected_quick_gate(self) -> None:
         self.assertIsNone(self.error())
+
+    def test_success_stdout_is_the_receipt_for_the_outer_replay_verifier(self) -> None:
+        receipt = json.dumps(self.document)
+        output = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as scratch,
+            patch.object(local_gate, "ROOT", Path(scratch)),
+            patch.object(local_gate, "_head", return_value="a" * 40),
+            patch.object(local_gate, "_static_checks"),
+            patch.object(local_gate.platform, "machine", return_value="x86_64"),
+            patch.object(local_gate, "proof_error", return_value=None),
+            patch.object(local_gate, "run_captured", side_effect=[
+                local_gate.Captured(0, "linux x86_64"),
+                local_gate.Captured(0, "Bosn diagnostic\n" + receipt + "\n"),
+            ]),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(0, local_gate.main([]))
+        self.assertEqual(self.document, json.loads(output.getvalue()))
 
     def test_local_execution_uses_quick_dispatch_before_attesting(self) -> None:
         command = local_gate.command()
