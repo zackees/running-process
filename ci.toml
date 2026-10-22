@@ -11,7 +11,7 @@
 # under `[local.gate]` below. Keep one declaration so policy cannot drift.
 schema  = 3
 profile = "rust-pypi-app"
-linter  = "zackees/ci.yml@96ba9f2df5b6c16d4fc933ee9dc2dbab7c47b46e"
+linter  = "zackees/ci.yml@6711e4e418cf9b11de31e30e710b0bb1d9291e5b"
 
 # ── Platforms ────────────────────────────────────────────────────────────────
 # Cross-compiled from Linux, executed on its own runner. The `group` drives the
@@ -231,67 +231,21 @@ mode = "minimal"
 [[local.gate.replay.jobs]]
 source-job = "ci.yml:ci-mode"
 key = "CI/CI mode"
-steps = [
-  "Checkout candidate source",
-  "Checkout pinned ci-lint",
-  "Local gate attestation",
-]
 lanes = ["linux-quick"]
 
 [[local.gate.replay.jobs]]
 source-job = "ci-preflight.yml:preflight"
 key = "Linux x64 checks/CI Preflight (Reusable)/preflight (linux-x86)"
-steps = [
-  "Checkout candidate source",
-  "Set up python",
-  "Set up uv",
-  "Restore venv",
-  "Set up soldr (toolchain + build cache)",
-  "Install cargo-nextest",
-  "Sync venv (frozen, no project install)",
-  "Save venv",
-  "cargo build (workspace + all-targets, debug, --features client)",
-  "Dev wheel build",
-  "Lint",
-  "Record kernel substrate timing",
-  "Async semantic capture contract (kernel substrate)",
-  "Direct backend identity contract",
-  "Frame v1 codec contract",
-  "Daemon registration contract",
-  "Daemon registration v2 writer contract",
-  "Upload kernel substrate timing",
-  "Terminal graphics capability matrix",
-  "Report terminal graphics capability matrix",
-  "Unit Tests",
-  "Broker Hello perf guard",
-  "Integration Tests",
-  "Build all binaries (daemon feature)",
-  "Clear stale servicedef state",
-  "Servicedef install-path proof",
-  "Upload servicedef proof evidence",
-  "Check Rust API docs",
-  "Display failure diagnostics",
-  "Upload failure logs",
-  "Upload terminal capability matrix",
-]
 lanes = ["linux-quick"]
 
 [[local.gate.replay.jobs]]
 source-job = "ci-preflight.yml:dylint"
 key = "Linux x64 checks/CI Preflight (Reusable)/dylint (linux-x86)"
-steps = [
-  "Checkout candidate source",
-  "Set up managed Dylint tools and compiler cache",
-  "Dylint negative fixture",
-  "Dylint platform-boundary fixture",
-  "Dylint workspace gate",
-]
 lanes = ["linux-quick"]
 
 [[local.gate.replay.jobs]]
 source-job = "ci-preflight.yml:lint-gates"
 key = "Linux x64 checks/CI Preflight (Reusable)/lint gates (linux-x86)"
-steps = ["Require preflight and requested Dylint to have passed"]
 lanes = ["linux-quick"]
 
 [[local.gate.replay.selections]]
