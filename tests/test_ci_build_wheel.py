@@ -110,6 +110,6 @@ class MaturinTargetDirTest(unittest.TestCase):
     def test_coverage_keeps_the_shared_tree_cargo_llvm_cov_reads(self) -> None:
         with patch.object(build_wheel, "ROOT", Path("/repo")):
             self.assertEqual(
-                build_wheel.maturin_target_dir({build_wheel.DIRECT_CARGO_ENV: "1"}),
+                build_wheel.maturin_target_dir({build_wheel.COVERAGE_MODE_ENV: "1"}),
                 Path("/repo/target"),
             )

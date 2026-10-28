@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
-from ci.soldr import DIRECT_CARGO_ENV, cargo_command
+from ci.soldr import COVERAGE_MODE_ENV, cargo_command
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
@@ -34,11 +34,10 @@ def maturin_target_dir(env: dict[str, str]) -> Path:
     outputs ("output file ... is not writeable"). Maturin therefore owns a
     separate tree, like the standalone trampoline does.
 
-    The coverage pass is the exception: it runs Cargo directly under
-    cargo-llvm-cov, which reads the instrumented extension from the shared
-    `target/` tree when it merges the report.
+    The coverage pass keeps the instrumented extension in the same target
+    tree that cargo-llvm-cov reads when it merges the report.
     """
-    if env.get(DIRECT_CARGO_ENV) == "1":
+    if env.get(COVERAGE_MODE_ENV) == "1":
         return ROOT / "target"
     return ROOT / "target" / "maturin"
 

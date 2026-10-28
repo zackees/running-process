@@ -1,32 +1,23 @@
-"""Cargo / maturin command helpers.
+"""Managed Cargo and maturin command helpers.
 
-`cargo_command` routes through `soldr cargo …` when the `soldr` binary
-is on PATH, and falls back to raw `cargo` otherwise. This keeps the
-project's stated toolchain policy (CLAUDE.md "soldr-prefixed build
-commands") honest from Python and matches the conditional already used in
-`install:248`.
-
-CI runners get soldr from `zackees/setup-soldr@v0` (fleet rule CACHE-025,
-zackees/ci.yml#209), so on CI every stage takes the `soldr cargo` branch
-and its builds reach setup-soldr's zccache-backed build cache. The raw
-`cargo` fallback remains for local checkouts without soldr installed.
+Rust commands go through Soldr even for instrumented builds. Missing Soldr
+fails at execution instead of silently using an ambient compiler.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
 
-# Set by `ci.test --coverage`. cargo-llvm-cov instruments the build through
-# its own `RUSTC_WRAPPER`; routing those builds through `soldr cargo` swaps in
-# soldr's wrapper, the instrumentation is lost, and no .profraw is written.
-DIRECT_CARGO_ENV = "RUNNING_PROCESS_DIRECT_CARGO"
+# Coverage builds need maturin and llvm-cov to share an instrumented target.
+COVERAGE_MODE_ENV = "RUNNING_PROCESS_COVERAGE_MODE"
 
 
 def cargo_command(*args: str) -> list[str]:
-    if os.environ.get(DIRECT_CARGO_ENV) != "1" and shutil.which("soldr"):
-        return ["soldr", "cargo", *args]
-    return ["cargo", *args]
+    if os.environ.get(COVERAGE_MODE_ENV) == "1":
+        # Preserve llvm-cov's inherited RUSTC_WRAPPER rather than installing
+        # Soldr's caching wrapper over the instrumentation.
+        return ["soldr", "--no-cache", "cargo", *args]
+    return ["soldr", "cargo", *args]
 
 
 def maturin_command(python: str, *args: str) -> list[str]:
