@@ -164,27 +164,29 @@ impl crate::platform::process::SpawnedChildControl for SpawnedInner {
         Ok(())
     }
     fn release_after_success(&mut self) -> io::Result<()> {
+        match self.observe_owned_exit()? {
+            Some(0) => self.release_after_exit(),
+            Some(_) => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "leader did not exit successfully",
+            )),
+            None => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "leader is still running",
+            )),
+        }
+    }
+
+    fn release_after_exit(&mut self) -> io::Result<()> {
         if !self.retain_exit_identity {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "exit identity was not retained",
             ));
         }
-        match self.observe_owned_exit()? {
-            Some(0) => {}
-            Some(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "leader did not exit successfully",
-                ))
-            }
-            None => {
-                return Err(io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "leader is still running",
-                ))
-            }
-        }
+        let observed = self
+            .observe_owned_exit()?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "leader is still running"))?;
         let mut guard = self
             .child
             .lock()
@@ -192,7 +194,7 @@ impl crate::platform::process::SpawnedChildControl for SpawnedInner {
         let child = guard
             .as_mut()
             .ok_or_else(|| io::Error::other("child handle absent"))?;
-        if child.wait()? != 0 {
+        if child.wait()? != observed {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "leader status changed",

@@ -375,6 +375,10 @@ pub trait SpawnedChildControl:
     fn release_after_success(&mut self) -> std::io::Result<()> {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
     }
+    /// Release only an already-observed retained leader, regardless of status.
+    fn release_after_exit(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
     #[cfg(feature = "independent-spawn")]
     fn detach(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -435,6 +439,25 @@ impl SpawnedChild {
             ));
         }
         self.inner.release_after_success()?;
+        self.kill_on_drop = false;
+        self.released = true;
+        Ok(())
+    }
+
+    /// Release an already-observed exited leader without terminating surviving
+    /// descendants, including after a nonzero or signaled exit. The caller
+    /// must finish output draining and cleanup decisions before releasing.
+    /// Running or unretained leaders are refused; successful release disables
+    /// further process control through this handle.
+    pub fn release_after_exit(&mut self) -> std::io::Result<()> {
+        self.ensure_owned()?;
+        if !self.identity_retained {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "exit identity was not retained",
+            ));
+        }
+        self.inner.release_after_exit()?;
         self.kill_on_drop = false;
         self.released = true;
         Ok(())

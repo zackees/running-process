@@ -415,19 +415,24 @@ impl crate::platform::process::SpawnedChildControl for SpawnedInner {
 
     fn release_after_success(&mut self) -> io::Result<()> {
         match self.try_wait()? {
-            Some(0) => {}
-            Some(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "leader did not exit successfully",
-                ))
-            }
-            None => {
-                return Err(io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "leader is still running",
-                ))
-            }
+            Some(0) => self.release_after_exit(),
+            Some(_) => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "leader did not exit successfully",
+            )),
+            None => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "leader is still running",
+            )),
+        }
+    }
+
+    fn release_after_exit(&mut self) -> io::Result<()> {
+        if self.try_wait()?.is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "leader is still running",
+            ));
         }
         let job = self
             .job

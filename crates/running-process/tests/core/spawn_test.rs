@@ -1059,7 +1059,7 @@ fn release_descendant_fixture() {
     let Ok(role) = std::env::var("RP_RELEASE_1346_ROLE") else {
         return;
     };
-    if role == "leader" {
+    if matches!(role.as_str(), "leader" | "failed_leader" | "signal_leader") {
         let test_name = format!(
             "{}::release_descendant_fixture",
             module_path!().split_once("::").unwrap().1
@@ -1077,6 +1077,14 @@ fn release_descendant_fixture() {
         std::thread::spawn(move || {
             let _ = descendant.wait();
         });
+        if role == "failed_leader" {
+            std::process::exit(7);
+        }
+        #[cfg(unix)]
+        if role == "signal_leader" {
+            // SAFETY: the fixture signals only its own process.
+            unsafe { libc::raise(libc::SIGTERM) };
+        }
     } else if role == "descendant" {
         let directory = PathBuf::from(std::env::var_os("RP_RELEASE_1346_DIR").unwrap());
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -1138,12 +1146,43 @@ fn release_success_keeps_descendant_and_disables_control() {
     );
 }
 
+fn assert_exited_leader_keeps_descendant(role: &str, expected_status: i32) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = release_fixture_child(role, dir.path());
+    child.retain_exit_identity().unwrap();
+    assert_eq!(child.wait().unwrap(), expected_status);
+    child.release_after_exit().unwrap();
+    assert!(child.kill_tree().is_err());
+    drop(child);
+    std::fs::write(dir.path().join("go"), b"go").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !dir.path().join("survived").exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        dir.path().join("survived").exists(),
+        "descendant was terminated"
+    );
+}
+
+#[test]
+fn release_after_nonzero_exit_keeps_descendant() {
+    assert_exited_leader_keeps_descendant("failed_leader", 7);
+}
+
+#[cfg(unix)]
+#[test]
+fn release_after_signaled_exit_keeps_descendant() {
+    assert_exited_leader_keeps_descendant("signal_leader", -libc::SIGTERM);
+}
+
 #[test]
 fn release_refuses_running_failed_or_unretained_leaders() {
     let dir = tempfile::tempdir().unwrap();
     let mut running = release_fixture_child("running", dir.path());
     running.retain_exit_identity().unwrap();
     assert!(running.release_after_success().is_err());
+    assert!(running.release_after_exit().is_err());
     running.kill_tree().unwrap();
     assert_ne!(running.wait().unwrap(), 0);
     assert!(running.release_after_success().is_err());
@@ -1155,6 +1194,7 @@ fn release_refuses_running_failed_or_unretained_leaders() {
     drop(failed);
     let mut unretained = release_fixture_child("leader", dir.path());
     assert!(unretained.release_after_success().is_err());
+    assert!(unretained.release_after_exit().is_err());
     unretained.kill_tree().unwrap();
 }
 
@@ -1193,6 +1233,10 @@ fn custom_control_without_release_support_stays_owned() {
     child.retain_exit_identity().unwrap();
     assert_eq!(
         child.release_after_success().unwrap_err().kind(),
+        std::io::ErrorKind::Unsupported
+    );
+    assert_eq!(
+        child.release_after_exit().unwrap_err().kind(),
         std::io::ErrorKind::Unsupported
     );
     drop(child);
