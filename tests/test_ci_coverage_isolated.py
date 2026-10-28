@@ -113,3 +113,22 @@ def test_invalid_rust_report_names_retained_evidence(monkeypatch, tmp_path: Path
     with pytest.raises(coverage_isolated.CoverageMapError, match="raw evidence") as error:
         coverage_isolated.run_isolated_coverage(checkout, tmp_path)
     assert str(workspace.evidence) in str(error.value)
+
+
+def test_cli_prints_bounded_failure_evidence(monkeypatch, tmp_path: Path, capsys) -> None:
+    log = tmp_path / "failed.log"
+    log.write_text("passed\nerror: specific failure\nwarning: important warning\n")
+    monkeypatch.setattr(
+        coverage_isolated,
+        "run_isolated_coverage",
+        lambda *_: (_ for _ in ()).throw(CoverageStageError("coverage-runner", 23, log)),
+    )
+    assert (
+        coverage_isolated.main(["--source", str(tmp_path), "--evidence-parent", str(tmp_path)])
+        == 23
+    )
+    error = capsys.readouterr().err
+    assert "specific failure" in error
+    assert "important warning" in error
+    assert "passed" not in error
+    assert str(log) in error

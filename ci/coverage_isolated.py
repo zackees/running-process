@@ -10,6 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from ci.coverage_failure_report import failure_excerpt
 from ci.coverage_report_map import CoverageMapError, map_coverage_reports
 from ci.coverage_workspace import CoverageStageError, _run_stage, prepare_coverage_workspace
 
@@ -41,6 +42,10 @@ def main(argv: list[str] | None = None) -> int:
         rust, python = run_isolated_coverage(args.source, args.evidence_parent)
     except CoverageStageError as exc:
         print(str(exc), file=sys.stderr)
+        try:
+            print(failure_excerpt(exc.log), file=sys.stderr)
+        except OSError:
+            print("Could not read the retained stage log.", file=sys.stderr)
         return 128 - exc.returncode if exc.returncode < 0 else exc.returncode
     except (CoverageMapError, OSError, RuntimeError) as exc:
         print(f"isolated coverage failed: {exc}", file=sys.stderr)
