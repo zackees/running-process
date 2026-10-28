@@ -361,7 +361,16 @@ def log_failure_excerpt(path: Path, label: str) -> None:
 
 def log_raw_failure_summary(path: Path, label: str) -> None:
     """Surface a few possible failure signals while retaining the entire raw log."""
-    markers = (b"error", b"failed", b"failure", b"panic", b"traceback", b"fatal", b"warning")
+    markers = (
+        b"error",
+        b"failed",
+        b"failure",
+        b"panic",
+        b"traceback",
+        b"fatal",
+        b"warning",
+        b"exception",
+    )
     hits: list[bytes] = []
     previous = b""
     scanned = 0
