@@ -332,7 +332,7 @@ def _find_llvm_profdata() -> Path | None:
     """Locate the rustup toolchain's llvm-profdata (llvm-tools component)."""
     try:
         sysroot = subprocess.run(
-            ["rustc", "--print", "sysroot"],
+            ["soldr", "rustc", "--print", "sysroot"],
             capture_output=True,
             text=True,
             check=True,
@@ -618,7 +618,7 @@ def _ensure_nextest_installed() -> bool:
     where the developer hasn't done so yet.
     """
     probe = subprocess.run(
-        ["cargo", "nextest", "--version"],
+        ["soldr", "cargo", "nextest", "--version"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -626,7 +626,7 @@ def _ensure_nextest_installed() -> bool:
     if probe.returncode == 0:
         return True
     print(
-        "cargo-nextest not found — installing (`cargo install cargo-nextest --locked`)…",
+        "cargo-nextest not found — installing (`soldr cargo install cargo-nextest --locked`)…",
         flush=True,
     )
     install = subprocess.run(
@@ -636,7 +636,7 @@ def _ensure_nextest_installed() -> bool:
     if install.returncode != 0:
         print(
             "Failed to install cargo-nextest. Install it manually with:\n"
-            "  cargo install cargo-nextest --locked\n"
+            "  soldr cargo install cargo-nextest --locked\n"
             "or via the taiki-e/install-action GitHub Action.",
             file=sys.stderr,
             flush=True,

@@ -25,11 +25,9 @@ def _cargo_command(*args: str) -> list[str]:
     """Local copy of ci.soldr.cargo_command — this script runs via
     `uv run --script` (PEP 723), which doesn't put `ci/` on sys.path
     as a package, so a `from ci.soldr import ...` would fail at import.
-    Kept in sync with ci/soldr.py:cargo_command.
+    Fail if Soldr is unavailable; never invoke an unmanaged Cargo.
     """
-    if shutil.which("soldr"):
-        return ["soldr", "cargo", *args]
-    return ["cargo", *args]
+    return ["soldr", "cargo", *args]
 DIST_DIR = ROOT / "dist"
 WORKFLOWS = {
     "linux-x86-build.yml": "wheels-linux-x86",

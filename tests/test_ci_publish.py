@@ -193,9 +193,7 @@ def test_publish_crates_runs_in_dependency_order(monkeypatch) -> None:
         seen.append(list(cmd))
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    # Force the raw-cargo path so this assertion is deterministic
-    # regardless of whether soldr is installed on the host running the test.
-    # The soldr-prefix path is covered by test_publish_crates_routes_through_soldr_when_available.
+    # A missing Soldr must not silently route publishing through bare Cargo.
     monkeypatch.setattr("shutil.which", lambda _name: None)
     monkeypatch.setattr(module.subprocess, "run", fake_run)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: sleeps.append(seconds))
@@ -203,8 +201,8 @@ def test_publish_crates_runs_in_dependency_order(monkeypatch) -> None:
     module.publish_crates(dry_run=False)
 
     assert seen == [
-        ["cargo", "publish", "-p", "running-process", "--no-verify"],
-        ["cargo", "publish", "-p", "running-process-py", "--no-verify"],
+        ["soldr", "cargo", "publish", "-p", "running-process", "--no-verify"],
+        ["soldr", "cargo", "publish", "-p", "running-process-py", "--no-verify"],
     ]
     assert sleeps == [30]
 

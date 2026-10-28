@@ -9,6 +9,8 @@ import pytest
 
 from ci import test as ci_test
 
+_real_ensure_nextest_installed = ci_test._ensure_nextest_installed
+
 
 @pytest.fixture(autouse=True)
 def _isolate_ci_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -793,6 +795,24 @@ def test_llvm_profdata_preflight_reports_an_unrunnable_binary(tmp_path: Path) ->
     diagnostic = ci_test.llvm_profdata_preflight(profdata_command=[missing])
     assert diagnostic is not None
     assert "cannot execute" in diagnostic
+
+
+def test_toolchain_probes_use_soldr(monkeypatch, tmp_path: Path) -> None:
+    calls = []
+
+    def fake_run(command, **_kwargs):
+        calls.append(command)
+        if command[-2:] == ["--print", "sysroot"]:
+            return type("Result", (), {"returncode": 0, "stdout": str(tmp_path)})()
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr(ci_test.subprocess, "run", fake_run)
+    assert ci_test._find_llvm_profdata() is None
+    assert _real_ensure_nextest_installed()
+    assert calls == [
+        ["soldr", "rustc", "--print", "sysroot"],
+        ["soldr", "cargo", "nextest", "--version"],
+    ]
 
 
 def test_llvm_profdata_preflight_is_silent_when_the_binary_is_absent(
