@@ -174,6 +174,17 @@ def test_blessed_report_keeps_primary_error_and_continuation(
     assert len(output.encode()) < 1400
 
 
+def test_invalid_utf8_in_report_does_not_hide_continuation(tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    path = tmp_path / "report.log"
+    path.write_bytes(b"primary error\n" + b"\xff" * 3000 + b"\nFull raw log: /evidence\n")
+    module.log_failure_excerpt(path, "job 44")
+    output = capsys.readouterr().err
+    assert "primary error" in output
+    assert "Full raw log: /evidence" in output
+    assert len(output.encode()) < 1400
+
+
 def test_job_listing_timeout_reports_unavailable_without_hiding_failure(
     monkeypatch, tmp_path: Path, capsys
 ) -> None:

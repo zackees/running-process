@@ -331,7 +331,7 @@ def failed_job_ids(repo: str, run_id: int) -> list[int]:
     raise ValueError("jobs listing exceeds page limit")
 
 
-def clean_diagnostic(data: bytes) -> str:
+def clean_diagnostic(data: bytes, limit: int = 1024, *, tail: bool = False) -> str:
     text = data.decode("utf-8", errors="replace")
     text = "".join(
         c
@@ -340,7 +340,8 @@ def clean_diagnostic(data: bytes) -> str:
         else "?"
         for c in text
     )
-    return text.encode("utf-8")[:1024].decode("utf-8", errors="ignore")
+    encoded = text.encode("utf-8")
+    return (encoded[-limit:] if tail else encoded[:limit]).decode("utf-8", errors="ignore")
 
 
 def log_failure_excerpt(path: Path, label: str) -> None:
@@ -348,13 +349,13 @@ def log_failure_excerpt(path: Path, label: str) -> None:
     size = path.stat().st_size
     with path.open("rb") as stream:
         if size <= 1024:
-            data = stream.read(1024)
+            text = clean_diagnostic(stream.read(1024))
         else:
-            start = stream.read(700)
+            start = clean_diagnostic(stream.read(700), limit=700)
             stream.seek(-256, os.SEEK_END)
-            data = start + b"\n... omitted ...\n" + stream.read(256)
+            end = clean_diagnostic(stream.read(256), limit=256, tail=True)
+            text = start + "\n... omitted ...\n" + end
     log(f"  {label}: {path}" + (" (excerpt truncated)" if size > 1024 else ""))
-    text = clean_diagnostic(data)
     if text:
         log(text)
 
