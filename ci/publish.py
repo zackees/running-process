@@ -441,7 +441,10 @@ def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
                             timeout=120,
                             check=False,
                         )
-                    except (OSError, subprocess.TimeoutExpired):
+                    except subprocess.TimeoutExpired:
+                        log(f"  job {job_id}: bounded tool timed out; trying fallback")
+                        result = None
+                    except OSError:
                         result = None
                 if result is not None and result.returncode == 0 and report.stat().st_size > 0:
                     log_failure_excerpt(report, f"job {job_id} bounded report")
@@ -458,12 +461,19 @@ def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
                         timeout=120,
                         check=False,
                     )
-                except (OSError, subprocess.TimeoutExpired):
+                except subprocess.TimeoutExpired:
+                    log(
+                        f"  job {job_id}: log retrieval timed out; evidence: {raw_log}, {error_log}"
+                    )
+                    continue
+                except OSError:
                     result = None
             if result is None or result.returncode != 0 or raw_log.stat().st_size == 0:
                 log(f"  job {job_id}: log unavailable; evidence: {raw_log}, {error_log}")
                 continue
             log_raw_failure_summary(raw_log, f"job {job_id} raw log")
+    except (TimeoutError, subprocess.TimeoutExpired):
+        log(f"  {workflow_file}: job listing timed out for run {run_id}; evidence: {evidence}")
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         log(
             f"  {workflow_file}: failure diagnostics unavailable for run {run_id}; "

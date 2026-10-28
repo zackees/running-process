@@ -229,7 +229,7 @@ def test_job_listing_timeout_reports_unavailable_without_hiding_failure(
 
     monkeypatch.setattr(module, "run_capture", timed_out)
     module.display_failure_logs("owner/repo", 1, "test.yml")
-    assert "failure diagnostics unavailable" in capsys.readouterr().err
+    assert "job listing timed out" in capsys.readouterr().err
     assert len(list(tmp_path.glob("running-process-release-logs-*"))) == 1
 
 
@@ -253,6 +253,25 @@ def test_failure_fallback_bounds_output_and_keeps_full_log(
     assert "possible failure signals" in output
     assert "failure" in output
     assert next(tmp_path.glob("running-process-release-logs-*/job-44.log")).read_bytes() == payload
+
+
+def test_job_log_timeout_keeps_partial_evidence(monkeypatch, tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+
+    def timeout(command, **kwargs):
+        kwargs["stdout"].write(b"partial log")
+        raise subprocess.TimeoutExpired(command, 120)
+
+    monkeypatch.setattr(module.subprocess, "run", timeout)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    assert "log retrieval timed out" in capsys.readouterr().err
+    assert (
+        next(tmp_path.glob("running-process-release-logs-*/job-44.log")).read_bytes()
+        == b"partial log"
+    )
 
 
 def test_fallback_finds_error_in_middle_of_noisy_log(monkeypatch, tmp_path: Path, capsys) -> None:
