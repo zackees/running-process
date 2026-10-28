@@ -834,6 +834,8 @@ def test_main_aborts_coverage_before_running_tests_when_profdata_faults(
     asserts no command was issued at all.
     """
     commands: list[list[str]] = []
+    monkeypatch.setenv("ZCCACHE_DISABLE", "0")
+    monkeypatch.delenv(ci_test.COVERAGE_MODE_ENV, raising=False)
 
     monkeypatch.delenv(ci_test.GITHUB_ACTIONS_ENV, raising=False)
     monkeypatch.delenv(ci_test.IN_RUNNING_PROCESS_ENV, raising=False)
@@ -857,7 +859,24 @@ def test_main_aborts_coverage_before_running_tests_when_profdata_faults(
 
     assert result == 1
     assert commands == [], "the suite must not run once the toolchain is known bad"
+    assert os.environ["ZCCACHE_DISABLE"] == "0"
+    assert ci_test.COVERAGE_MODE_ENV not in os.environ
     assert "#626" in capsys.readouterr().err
+
+
+def test_coverage_environment_restored_after_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZCCACHE_DISABLE", "prior")
+    monkeypatch.delenv("COVERAGE_TEST_TEMP", raising=False)
+
+    def fail(_argv, update_coverage_env):
+        update_coverage_env({"ZCCACHE_DISABLE": "1", "COVERAGE_TEST_TEMP": "value"})
+        raise RuntimeError("test failure")
+
+    monkeypatch.setattr(ci_test, "_main", fail)
+    with pytest.raises(RuntimeError, match="test failure"):
+        ci_test.main(["--coverage"])
+    assert os.environ["ZCCACHE_DISABLE"] == "prior"
+    assert "COVERAGE_TEST_TEMP" not in os.environ
 
 
 def test_main_runs_coverage_when_the_preflight_passes(
@@ -866,7 +885,11 @@ def test_main_runs_coverage_when_the_preflight_passes(
     """Guard against the preflight blocking a healthy toolchain."""
     commands: list[list[str]] = []
     target_dirs: list[str | None] = []
+    cache_disabled: list[str | None] = []
+    monkeypatch.setenv("ZCCACHE_DISABLE", "0")
     monkeypatch.setenv("CARGO_TARGET_DIR", "/original-target")
+    monkeypatch.setenv("RUSTC_WRAPPER", "/original-wrapper")
+    monkeypatch.delenv(ci_test.COVERAGE_MODE_ENV, raising=False)
 
     monkeypatch.delenv(ci_test.GITHUB_ACTIONS_ENV, raising=False)
     monkeypatch.delenv(ci_test.IN_RUNNING_PROCESS_ENV, raising=False)
@@ -894,6 +917,7 @@ def test_main_runs_coverage_when_the_preflight_passes(
         lambda cmd, extra_env=None: (
             commands.append(list(cmd))
             or target_dirs.append(os.environ.get("CARGO_TARGET_DIR"))
+            or cache_disabled.append(os.environ.get("ZCCACHE_DISABLE"))
             or 0
         ),
     )
@@ -908,6 +932,11 @@ def test_main_runs_coverage_when_the_preflight_passes(
     fixture = ["managed-tool", "build", "-p", "testbins", "--target-dir", "/tmp/target"]
     assert fixture in commands
     assert target_dirs[commands.index(fixture)] == "/tmp/target"
+    assert cache_disabled[commands.index(fixture)] == "1"
+    assert os.environ["ZCCACHE_DISABLE"] == "0"
+    assert os.environ["CARGO_TARGET_DIR"] == "/original-target"
+    assert os.environ["RUSTC_WRAPPER"] == "/original-wrapper"
+    assert ci_test.COVERAGE_MODE_ENV not in os.environ
     assert target_dirs[commands.index(ci_test._rust_coverage_test_command())] == "/tmp/target"
     assert ci_test._rust_coverage_test_command() in commands
     for example_command in ci_test._rust_coverage_example_commands():

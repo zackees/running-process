@@ -8,7 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from ci.dev_build import ensure_dev_wheel
@@ -684,6 +684,29 @@ def parse_args(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run tests without leaking temporary coverage settings to the caller."""
+    original: dict[str, str | None] = {}
+
+    def update_coverage_env(values: Mapping[str, str]) -> None:
+        for key, value in values.items():
+            if key not in original:
+                original[key] = os.environ.get(key)
+            os.environ[key] = value
+
+    try:
+        return _main(argv, update_coverage_env)
+    finally:
+        for key, value in original.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _main(
+    argv: list[str] | None,
+    update_coverage_env: Callable[[Mapping[str, str]], None],
+) -> int:
     (
         pytest_args,
         require_symbols,
@@ -705,7 +728,8 @@ def main(argv: list[str] | None = None) -> int:
     coverage_env: dict[str, str] = {}
     if coverage:
         # Keep maturin artifacts in the coverage target while Soldr routes Rust.
-        os.environ[COVERAGE_MODE_ENV] = "1"
+        # Nested tools using Soldr shims also must retain llvm-cov's wrapper.
+        update_coverage_env({COVERAGE_MODE_ENV: "1", "ZCCACHE_DISABLE": "1"})
         unusable = llvm_profdata_preflight()
         if unusable is not None:
             print(unusable, file=sys.stderr, flush=True)
@@ -724,9 +748,9 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             print(str(exc), file=sys.stderr, flush=True)
             return 1
-        os.environ.update(coverage_env)
+        update_coverage_env(coverage_env)
         # Keep fixtures and test executables together for non-default targets.
-        os.environ["CARGO_TARGET_DIR"] = str(_rust_coverage_profile_dir(coverage_env))
+        update_coverage_env({"CARGO_TARGET_DIR": str(_rust_coverage_profile_dir(coverage_env))})
         # The external-test contract requires cleaning after the environment
         # is established and before any instrumented binary is built.
         if run(_rust_coverage_clean_command()) != 0:
