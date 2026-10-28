@@ -347,6 +347,69 @@ def test_run_provenance_rejects_a_different_run(monkeypatch, field: str) -> None
         module.verified_run("owner/repo", "test.yml", 123, "main", "abc")
 
 
+def test_wait_uses_compact_watcher_then_verifies_terminal_state(
+    monkeypatch, tmp_path: Path
+) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    states = iter(
+        [
+            {"status": "in_progress", "run_attempt": 1},
+            {"status": "completed", "conclusion": "success", "run_attempt": 1},
+        ]
+    )
+    monkeypatch.setattr(module, "verified_run", lambda *_a: next(states))
+    calls = []
+
+    def fake_watch(command, **kwargs):
+        calls.append(command)
+        kwargs["stdout"].write(b"bounded-context watcher log")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_watch)
+    assert (
+        module.wait_for_run("owner/repo", "test.yml", 123, "main", "abc")["status"] == "completed"
+    )
+    assert calls[0][:4] == ["gh", "run", "watch", "123"]
+    assert "--compact" in calls[0]
+    assert "--exit-status" in calls[0]
+    assert len(list(tmp_path.glob("running-process-release-watch-*/watch.log"))) == 1
+
+
+def test_watcher_timeout_does_not_claim_remote_failure(monkeypatch, tmp_path: Path) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(
+        module, "verified_run", lambda *_a: {"status": "in_progress", "run_attempt": 1}
+    )
+
+    def timeout(command, **_kwargs):
+        raise subprocess.TimeoutExpired(command, 10)
+
+    monkeypatch.setattr(module.subprocess, "run", timeout)
+    monkeypatch.setattr(
+        module, "display_failure_logs", lambda *_a: pytest.fail("run is still live")
+    )
+    with pytest.raises(SystemExit, match="may still be active"):
+        module.wait_for_run("owner/repo", "test.yml", 123, "main", "abc")
+
+
+def test_watcher_failure_with_live_run_is_not_a_build_failure(monkeypatch, tmp_path: Path) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(
+        module, "verified_run", lambda *_a: {"status": "in_progress", "run_attempt": 1}
+    )
+    monkeypatch.setattr(
+        module.subprocess, "run", lambda command, **_kwargs: subprocess.CompletedProcess(command, 3)
+    )
+    monkeypatch.setattr(
+        module, "display_failure_logs", lambda *_a: pytest.fail("run is still live")
+    )
+    with pytest.raises(SystemExit, match=r"watcher ended.*may still be active"):
+        module.wait_for_run("owner/repo", "test.yml", 123, "main", "abc")
+
+
 def test_missing_platform_artifacts_block_release_before_publishing(monkeypatch) -> None:
     module = _load_publish_module()
     monkeypatch.setattr("sys.argv", ["publish", "--dry-run"])

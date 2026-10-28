@@ -228,23 +228,52 @@ def verified_run(
 def wait_for_run(
     repo: str, workflow_file: str, run_id: int, branch: str, sha: str
 ) -> dict[str, Any]:
-    started = time.time()
-    while True:
+    """Observe the exact dispatched run without treating watcher failure as run failure."""
+    started = time.monotonic()
+    state = verified_run(repo, workflow_file, run_id, branch, sha)
+    if state.get("status") != "completed":
+        evidence = evidence_directory("running-process-release-watch-")
+        watch_log = evidence / "watch.log"
+        log(f"Run watcher evidence: {watch_log}")
+        with watch_log.open("xb") as stream:
+            try:
+                watched = subprocess.run(
+                    [
+                        "gh",
+                        "run",
+                        "watch",
+                        str(run_id),
+                        "--repo",
+                        repo,
+                        "--exit-status",
+                        "--compact",
+                        "--interval",
+                        "60",
+                    ],
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    timeout=6 * 60 * 60,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise SystemExit(
+                    f"workflow observation timed out; run {run_id} may still be active"
+                ) from exc
         state = verified_run(repo, workflow_file, run_id, branch, sha)
-        if state["status"] == "completed":
-            if state.get("conclusion") != "success":
-                display_failure_logs(repo, run_id, workflow_file)
-                raise SystemExit(
-                    f"remote build failed: {state.get('conclusion')} "
-                    f"https://github.com/{repo}/actions/runs/{run_id}"
-                )
-            log(f"  {workflow_file} completed in {int(time.time() - started)}s")
-            if state["run_attempt"] != 1:
-                raise SystemExit(
-                    f"cannot bind artifacts to a rerun attempt: {workflow_file} run {run_id}"
-                )
-            return state
-        time.sleep(15)
+        if state.get("status") != "completed":
+            raise SystemExit(
+                f"workflow watcher ended ({watched.returncode}); run {run_id} may still be active"
+            )
+    if state.get("conclusion") != "success":
+        display_failure_logs(repo, run_id, workflow_file)
+        raise SystemExit(
+            f"remote build failed: {state.get('conclusion')} "
+            f"https://github.com/{repo}/actions/runs/{run_id}"
+        )
+    if state["run_attempt"] != 1:
+        raise SystemExit(f"cannot bind artifacts to a rerun attempt: {workflow_file} run {run_id}")
+    log(f"  {workflow_file} completed in {int(time.monotonic() - started)}s")
+    return state
 
 
 def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:

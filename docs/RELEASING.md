@@ -194,6 +194,9 @@ and artifact names stable: the fallback publisher maps one to the other.
 The fallback publisher dispatches each workflow and uses the returned run ID.
 It checks the repository, workflow, branch, commit, and successful first
 attempt, then downloads each artifact by ID and verifies its archive digest.
+A compact `gh run watch` observes each run for up to six hours; an observation
+timeout or watcher error does not cancel the remote run; if it is not terminal,
+the publisher reports its status as unknown.
 It retains the archives, extracted files, failure logs, and a detached source
 worktree in separate directories outside the checkout; their paths are printed
 when created. Existing `dist/` files are left in place.
