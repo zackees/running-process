@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,22 +30,118 @@ class CoverageWorkspace:
     env: dict[str, str]
 
 
+class CoverageStageError(RuntimeError):
+    """A staged command failed; its log and exit status remain available."""
+
+    def __init__(
+        self, name: str, returncode: int, log: Path, *, cleanup_unverified: bool = False
+    ) -> None:
+        self.returncode = returncode
+        self.log = log
+        self.cleanup_unverified = cleanup_unverified
+        detail = "; detached descendants not verified" if cleanup_unverified else ""
+        super().__init__(f"coverage {name} failed ({returncode}); evidence: {log}{detail}")
+
+
+def _stop_owned_group(process: subprocess.Popen[bytes]) -> bool:
+    """Stop only the child's group while its leader PID is still retained."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(process.pid, sig)
+        except OSError:
+            pass
+        if sig == signal.SIGTERM:
+            time.sleep(1)
+    try:
+        process.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return True
+
+
 def _run_stage(name: str, command: list[str], root: Path, env: dict[str, str]) -> None:
+    """Wait for a stage and stop its owned process group on interruption.
+
+    Detached descendants cannot be proven stopped here and are reported as
+    unverified. This helper does not signal any process outside its group.
+    """
+    if sys.platform != "linux" or threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("coverage stage supervision requires the Linux main thread")
     log = root.parent / f"{name}.log"
+    interrupted: list[int] = []
+    signals = {signal.SIGINT, signal.SIGTERM}
+    process: subprocess.Popen[bytes] | None = None
+    reaped = False
+    cleanup_attempted = False
+
+    def request_stop(signum: int, _frame: object) -> None:
+        if not interrupted:
+            interrupted.append(signum)
+
+    previous = {sig: signal.getsignal(sig) for sig in signals}
+    for sig in previous:
+        signal.signal(sig, request_stop)
     try:
         with log.open("xb") as stream:
-            result = subprocess.run(
+            process = subprocess.Popen(
                 command,
                 cwd=root,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 stdout=stream,
                 stderr=subprocess.STDOUT,
-                check=False,
+                start_new_session=True,
             )
-    except OSError as exc:
-        raise RuntimeError(f"coverage {name} could not start; evidence: {log}: {exc}") from exc
-    if result.returncode:
-        raise RuntimeError(f"coverage {name} failed ({result.returncode}); evidence: {log}")
+            while True:
+                if interrupted:
+                    cleanup_attempted = True
+                    reaped = _stop_owned_group(process)
+                    raise CoverageStageError(name, -interrupted[0], log, cleanup_unverified=True)
+                if os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+                    # Block delivery while deciding whether to reap. If a
+                    # cancellation arrives at completion, report uncertainty
+                    # rather than signal a group after releasing the PID.
+                    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, signals)
+                    try:
+                        pending = signal.sigpending() & signals
+                        if pending and not interrupted:
+                            interrupted.append(signal.sigwait(pending))
+                        if not interrupted:
+                            result = process.wait()
+                            reaped = True
+                            pending = signal.sigpending() & signals
+                            if pending:
+                                interrupted.append(signal.sigwait(pending))
+                    finally:
+                        signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+                    if interrupted:
+                        if not reaped:
+                            continue
+                        raise CoverageStageError(
+                            name, -interrupted[0], log, cleanup_unverified=True
+                        )
+                    break
+                time.sleep(0.1)
+        if result:
+            raise CoverageStageError(name, result, log)
+    except BaseException as exc:
+        # ChildProcessError means another reaper released the PID, so its
+        # process group can no longer be signaled safely by numeric identity.
+        if (
+            process is not None
+            and not reaped
+            and not cleanup_attempted
+            and not isinstance(exc, ChildProcessError)
+        ):
+            reaped = _stop_owned_group(process)
+        if isinstance(exc, OSError):
+            raise CoverageStageError(
+                name, 127 if process is None else 1, log, cleanup_unverified=process is not None
+            ) from exc
+        raise
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 _KNOWN_LINT_CONFIGS = frozenset(

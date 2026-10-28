@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -85,19 +84,22 @@ def test_failed_stage_retains_log_and_does_not_mutate_input(monkeypatch, tmp_pat
     source.mkdir()
     evidence.mkdir(mode=0o700)
     (source / "input").write_text("original")
-    monkeypatch.setattr(coverage_workspace.shutil, "which", lambda name: sys.executable)
-
-    def fake_run(command, *, cwd, env, stdout, stderr, check):
-        stdout.write(b"stage failure evidence")
-        return subprocess.CompletedProcess(command, 7)
-
-    monkeypatch.setattr(coverage_workspace.subprocess, "run", fake_run)
+    executable = tmp_path / "fake-soldr"
+    executable.write_text(
+        f"#!{sys.executable}\nimport sys\nprint('stage failure evidence')\nsys.exit(7)\n"
+    )
+    executable.chmod(0o700)
+    monkeypatch.setattr(
+        coverage_workspace.shutil,
+        "which",
+        lambda name: str(executable) if name == "soldr" else sys.executable,
+    )
     with pytest.raises(RuntimeError, match=r"soldr-shims failed \(7\).*evidence"):
         coverage_workspace.prepare_coverage_workspace(source, evidence)
     assert (source / "input").read_text() == "original"
     logs = list(evidence.glob("coverage-*/soldr-shims.log"))
     assert len(logs) == 1
-    assert logs[0].read_bytes() == b"stage failure evidence"
+    assert logs[0].read_text().strip() == "stage failure evidence"
 
 
 def test_conflicting_compiler_settings_fail_closed(monkeypatch, tmp_path: Path) -> None:
@@ -214,3 +216,138 @@ def test_known_lint_configs_are_preserved_but_modified_config_is_rejected(
     changed.write_text('[build]\ntarget-dir = "/user/target"\n')
     with pytest.raises(RuntimeError, match="cannot yet validate Cargo config"):
         coverage_workspace._reject_unverified_cargo_config(root)
+
+
+def test_interruption_stops_owned_group_and_reports_uncertainty(tmp_path: Path) -> None:
+    import select
+    import signal
+    import subprocess
+    import time
+
+    root = tmp_path / "source"
+    root.mkdir()
+    marker = tmp_path / "child-pids"
+    child_script = tmp_path / "child.py"
+    child_script.write_text(
+        "import os, subprocess, sys, time\n"
+        "from pathlib import Path\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"Path({str(marker)!r}).write_text(f'{{os.getpid()}} {{child.pid}}')\n"
+        "time.sleep(60)\n"
+    )
+    wrapper = (
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "from ci.coverage_workspace import CoverageStageError, _run_stage\n"
+        "try:\n"
+        f"    _run_stage('interrupted', [sys.executable, {str(child_script)!r}], "
+        f"Path({str(root)!r}), os.environ.copy())\n"
+        "except CoverageStageError as e:\n"
+        "    print(f'{e.returncode} {e.cleanup_unverified}', flush=True)\n"
+        "    sys.exit(0)\n"
+        "sys.exit(2)\n"
+    )
+    log = tmp_path / "supervisor.log"
+    with log.open("wb") as stream:
+        process = subprocess.Popen(
+            [sys.executable, "-c", wrapper],
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            cwd=Path(__file__).resolve().parents[1],
+            start_new_session=True,
+        )
+        pidfds = []
+        try:
+            deadline = time.monotonic() + 10
+            while not marker.is_file() and time.monotonic() < deadline:
+                if process.poll() is not None:
+                    break
+                time.sleep(0.05)
+            assert marker.is_file(), "test child did not start"
+            pidfds = [os.pidfd_open(int(pid)) for pid in marker.read_text().split()]
+            assert len(pidfds) == 2
+            process.send_signal(signal.SIGTERM)
+            assert process.wait(timeout=15) == 0
+            poller = select.poll()
+            for fd in pidfds:
+                poller.register(fd, select.POLLIN)
+            remaining = set(pidfds)
+            deadline = time.monotonic() + 10
+            while remaining and time.monotonic() < deadline:
+                for fd, _ in poller.poll(200):
+                    remaining.discard(fd)
+                    poller.unregister(fd)
+            assert not remaining, "owned child processes survived interruption"
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+            for fd in pidfds:
+                try:
+                    signal.pidfd_send_signal(fd, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                os.close(fd)
+    assert "-15 True" in log.read_text()
+    assert (tmp_path / "interrupted.log").is_file()
+
+
+def test_signal_at_child_exit_cannot_report_success(monkeypatch, tmp_path: Path) -> None:
+    import signal
+
+    root = tmp_path / "source"
+    root.mkdir()
+    real_waitid = os.waitid
+    sent = False
+
+    def signal_after_exit(*args):
+        nonlocal sent
+        result = real_waitid(*args)
+        if result and not sent:
+            sent = True
+            signal.raise_signal(signal.SIGTERM)
+        return result
+
+    monkeypatch.setattr(coverage_workspace.os, "waitid", signal_after_exit)
+    with pytest.raises(coverage_workspace.CoverageStageError) as error:
+        coverage_workspace._run_stage(
+            "exit-race", [sys.executable, "-c", "pass"], root, os.environ.copy()
+        )
+    assert sent
+    assert error.value.returncode == -signal.SIGTERM
+    assert error.value.cleanup_unverified
+
+
+def test_wait_error_stops_the_owned_child(monkeypatch, tmp_path: Path) -> None:
+    import subprocess
+
+    root = tmp_path / "source"
+    root.mkdir()
+    real_popen = subprocess.Popen
+    children = []
+
+    def capture_popen(*args, **kwargs):
+        child = real_popen(*args, **kwargs)
+        children.append(child)
+        return child
+
+    def fail_waitid(*_args):
+        raise OSError("injected wait failure")
+
+    monkeypatch.setattr(coverage_workspace.subprocess, "Popen", capture_popen)
+    monkeypatch.setattr(coverage_workspace.os, "waitid", fail_waitid)
+    with pytest.raises(coverage_workspace.CoverageStageError) as error:
+        coverage_workspace._run_stage(
+            "wait-error",
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            root,
+            os.environ.copy(),
+        )
+    assert len(children) == 1
+    assert children[0].poll() is not None
+    assert error.value.cleanup_unverified
+    assert error.value.returncode == 1
