@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import tomllib
@@ -28,7 +32,10 @@ def _cargo_command(*args: str) -> list[str]:
     Fail if Soldr is unavailable; never invoke an unmanaged Cargo.
     """
     return ["soldr", "cargo", *args]
+
+
 DIST_DIR = ROOT / "dist"
+EVIDENCE_ROOT = Path(tempfile.gettempdir())
 WORKFLOWS = {
     "linux-x86-build.yml": "wheels-linux-x86",
     "linux-arm-build.yml": "wheels-linux-arm",
@@ -59,6 +66,13 @@ EXPECTED_ARTIFACT_GLOBS = (
 )
 
 
+def evidence_directory(prefix: str) -> Path:
+    root = EVIDENCE_ROOT.resolve()
+    if root == ROOT.resolve() or root.is_relative_to(ROOT.resolve()):
+        raise SystemExit("release evidence directory must be outside the checkout")
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+
+
 def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
@@ -85,8 +99,8 @@ def run_capture_allow_failure(cmd: list[str]) -> subprocess.CompletedProcess[str
     return subprocess.run(cmd, **_captured_text_kwargs())
 
 
-def read_project_meta() -> tuple[str, str]:
-    with open(ROOT / "pyproject.toml", "rb") as f:
+def read_project_meta(root: Path = ROOT) -> tuple[str, str]:
+    with open(root / "pyproject.toml", "rb") as f:
         data = tomllib.load(f)
     project = data["project"]
     return project["name"], project["version"]
@@ -101,18 +115,7 @@ def detect_repo() -> str:
     return url.removesuffix(".git")
 
 
-def check_pypi_version(name: str, version: str) -> None:
-    existing = existing_pypi_files(name, version)
-    if existing is None:
-        return
-    if existing:
-        log(
-            f"{name} {version} already exists on PyPI with {len(existing)} file(s); "
-            "will upload only missing artifacts"
-        )
-
-
-def existing_pypi_files(name: str, version: str) -> set[str] | None:
+def existing_pypi_files(name: str, version: str) -> dict[str, str] | None:
     url = f"https://pypi.org/pypi/{name}/json"
     try:
         with urllib.request.urlopen(url, timeout=10) as resp:
@@ -124,99 +127,110 @@ def existing_pypi_files(name: str, version: str) -> set[str] | None:
     release = data.get("releases", {}).get(version)
     if release is None:
         return None
-    return {file["filename"] for file in release}
+    result: dict[str, str] = {}
+    for item in release:
+        filename = item.get("filename")
+        digest = item.get("digests", {}).get("sha256")
+        if (
+            not isinstance(filename, str)
+            or not isinstance(digest, str)
+            or len(digest) != 64
+            or any(c not in "0123456789abcdef" for c in digest)
+        ):
+            raise SystemExit("PyPI returned an artifact without a valid SHA-256 digest")
+        if filename in result:
+            raise SystemExit(f"PyPI returned a duplicate artifact filename: {filename}")
+        result[filename] = digest
+    return result
 
 
-def ensure_clean_and_pushed() -> None:
+def ensure_clean_and_pushed() -> tuple[str, str]:
     dirty = run_capture(["git", "status", "--porcelain"])
     if dirty:
         raise SystemExit(f"working tree is dirty:\n{dirty}")
-
     local_sha = run_capture(["git", "rev-parse", "HEAD"])
     remote_sha = run_capture(["git", "rev-parse", "@{u}"])
+    branch = run_capture(["git", "rev-parse", "--abbrev-ref", "HEAD"])
     if local_sha != remote_sha:
         raise SystemExit(
             f"local HEAD {local_sha[:12]} differs from upstream {remote_sha[:12]}; push first"
         )
+    if branch == "HEAD" or not branch:
+        raise SystemExit("release requires an attached branch")
+    return branch, local_sha
 
 
-def trigger(repo: str, workflow_file: str) -> int:
-    branch = run_capture(["git", "rev-parse", "--abbrev-ref", "HEAD"])
-    existing_raw = run_capture(
-        [
-            "gh",
-            "run",
-            "list",
-            "--repo",
-            repo,
-            "--workflow",
-            workflow_file,
-            "--limit",
-            "5",
-            "--json",
-            "databaseId",
-        ]
+def check_release_source(source: Path, sha: str) -> None:
+    head = run_capture(["git", "-C", str(source), "rev-parse", "HEAD"])
+    dirty = run_capture(
+        ["git", "-C", str(source), "status", "--porcelain", "--untracked-files=all"]
     )
-    existing = {row["databaseId"] for row in json.loads(existing_raw or "[]")}
+    if head != sha or dirty:
+        raise SystemExit("isolated release source changed after selection")
 
-    run(
+
+def prepare_release_source(sha: str) -> Path:
+    evidence = evidence_directory("running-process-release-source-")
+    source = evidence / "source"
+    log(f"Release source evidence: {source}")
+    run(["git", "worktree", "add", "--detach", str(source), sha], cwd=ROOT)
+    check_release_source(source, sha)
+    return source
+
+
+def trigger(repo: str, workflow_file: str, branch: str) -> int:
+    response = run_capture(
         [
             "gh",
-            "workflow",
-            "run",
-            workflow_file,
-            "--repo",
-            repo,
-            "--ref",
-            branch,
+            "api",
+            "--method",
+            "POST",
+            f"repos/{repo}/actions/workflows/{workflow_file}/dispatches",
             "-f",
-            "build-mode=release",
+            f"ref={branch}",
+            "-F",
+            "return_run_details=true",
+            "-f",
+            "inputs[build-mode]=release",
         ]
     )
-
-    run_id: int | None = None
-    for _ in range(30):
-        time.sleep(2)
-        result = run_capture(
-            [
-                "gh",
-                "run",
-                "list",
-                "--repo",
-                repo,
-                "--workflow",
-                workflow_file,
-                "--limit",
-                "10",
-                "--json",
-                "databaseId,status",
-            ]
-        )
-        for row in json.loads(result or "[]"):
-            if row["databaseId"] not in existing:
-                run_id = row["databaseId"]
-                break
-        if run_id is not None:
-            return run_id
-    raise SystemExit(f"timed out waiting for {workflow_file} to start")
+    try:
+        run_id = json.loads(response)["workflow_run_id"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(f"{workflow_file} dispatch did not return a workflow run ID") from exc
+    if type(run_id) is not int or run_id <= 0:
+        raise SystemExit(f"{workflow_file} dispatch returned an invalid workflow run ID")
+    return run_id
 
 
-def wait_for_run(repo: str, workflow_file: str, run_id: int) -> int:
+def verified_run(
+    repo: str, workflow_file: str, run_id: int, branch: str, sha: str
+) -> dict[str, Any]:
+    state = json.loads(run_capture(["gh", "api", f"repos/{repo}/actions/runs/{run_id}"]))
+    expected_path = f".github/workflows/{workflow_file}"
+    repo_name = state.get("repository", {}).get("full_name", "")
+    head_repo_name = state.get("head_repository", {}).get("full_name", "")
+    if (
+        state.get("id") != run_id
+        or state.get("head_sha") != sha
+        or state.get("head_branch") != branch
+        or state.get("event") != "workflow_dispatch"
+        or str(state.get("path", "")).split("@", 1)[0] != expected_path
+        or repo_name.casefold() != repo.casefold()
+        or head_repo_name.casefold() != repo.casefold()
+        or type(state.get("run_attempt")) is not int
+        or state["run_attempt"] < 1
+    ):
+        raise SystemExit(f"workflow run provenance mismatch: {workflow_file} run {run_id}")
+    return state
+
+
+def wait_for_run(
+    repo: str, workflow_file: str, run_id: int, branch: str, sha: str
+) -> dict[str, Any]:
     started = time.time()
     while True:
-        result = run_capture(
-            [
-                "gh",
-                "run",
-                "view",
-                str(run_id),
-                "--repo",
-                repo,
-                "--json",
-                "status,conclusion",
-            ]
-        )
-        state = json.loads(result)
+        state = verified_run(repo, workflow_file, run_id, branch, sha)
         if state["status"] == "completed":
             if state.get("conclusion") != "success":
                 display_failure_logs(repo, run_id, workflow_file)
@@ -225,13 +239,16 @@ def wait_for_run(repo: str, workflow_file: str, run_id: int) -> int:
                     f"https://github.com/{repo}/actions/runs/{run_id}"
                 )
             log(f"  {workflow_file} completed in {int(time.time() - started)}s")
-            return run_id
+            if state["run_attempt"] != 1:
+                raise SystemExit(
+                    f"cannot bind artifacts to a rerun attempt: {workflow_file} run {run_id}"
+                )
+            return state
         time.sleep(15)
 
 
 def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
-    logs_dir = DIST_DIR / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir = evidence_directory("running-process-release-logs-")
 
     artifact_download = run_capture_allow_failure(
         [
@@ -266,56 +283,119 @@ def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
             log(f"  | {line}")
 
 
-def download_artifacts(repo: str, runs: dict[str, int]) -> list[Path]:
-    if DIST_DIR.exists():
-        shutil.rmtree(DIST_DIR)
-    DIST_DIR.mkdir(parents=True)
-    temp = DIST_DIR / "_tmp"
-    temp.mkdir()
+def download_verified_artifact(
+    repo: str, run_id: int, name: str, state: dict[str, Any], destination: Path
+) -> None:
+    """Download one immutable Actions artifact ID and verify its archive before extraction."""
+    response = json.loads(
+        run_capture(
+            ["gh", "api", f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}&per_page=30"]
+        )
+    )
+    entries = response.get("artifacts")
+    if response.get("total_count") != 1 or not isinstance(entries, list) or len(entries) != 1:
+        raise SystemExit(f"expected exactly one Actions artifact named {name} for run {run_id}")
+    artifact = entries[0]
+    workflow = artifact.get("workflow_run", {})
+    digest = artifact.get("digest")
+    artifact_id = artifact.get("id")
+    archive_size = artifact.get("size_in_bytes")
+    repository_id = state.get("repository", {}).get("id")
+    if (
+        artifact.get("name") != name
+        or artifact.get("expired") is not False
+        or type(artifact_id) is not int
+        or artifact_id <= 0
+        or type(archive_size) is not int
+        or not 0 < archive_size <= 8 * 1024**3
+        or not isinstance(digest, str)
+        or not digest.startswith("sha256:")
+        or len(digest) != 71
+        or any(c not in "0123456789abcdef" for c in digest[7:])
+        or type(repository_id) is not int
+        or repository_id <= 0
+        or workflow.get("id") != run_id
+        or workflow.get("head_sha") != state.get("head_sha")
+        or workflow.get("head_branch") != state.get("head_branch")
+        or workflow.get("repository_id") != repository_id
+        or workflow.get("head_repository_id") != repository_id
+    ):
+        raise SystemExit(f"Actions artifact metadata failed provenance or digest checks: {name}")
+    archive = destination.parent / "artifact.zip"
+    with archive.open("xb") as stream:
+        run(["gh", "api", f"repos/{repo}/actions/artifacts/{artifact_id}/zip"], stdout=stream)
+    if archive.stat().st_size > 8 * 1024**3:
+        raise SystemExit(f"Actions artifact archive exceeds size limit: {name}")
+    with archive.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != digest[7:]:
+        raise SystemExit(f"Actions artifact archive digest mismatch: {name}")
+    destination.mkdir()
+    with zipfile.ZipFile(archive) as downloaded:
+        members = downloaded.infolist()
+        if len(members) > 10_000 or sum(member.file_size for member in members) > 8 * 1024**3:
+            raise SystemExit(f"Actions artifact exceeds extraction limits: {name}")
+        seen: set[str] = set()
+        root = destination.resolve()
+        for member in members:
+            raw = member.filename
+            path = PurePosixPath(raw)
+            target = destination.joinpath(*path.parts)
+            if (
+                not raw
+                or "\\" in raw
+                or ":" in raw
+                or path.is_absolute()
+                or ".." in path.parts
+                or not path.parts
+                or raw in seen
+                or (member.external_attr >> 16) & 0o170000 == 0o120000
+                or not target.resolve().is_relative_to(root)
+            ):
+                raise SystemExit(f"unsafe or duplicate entry in Actions artifact: {name}")
+            seen.add(raw)
+        for member in members:
+            target = destination.joinpath(*PurePosixPath(member.filename).parts)
+            if member.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with downloaded.open(member) as source, target.open("xb") as out:
+                shutil.copyfileobj(source, out)
+
+
+def download_artifacts(
+    repo: str, runs: dict[str, int], states: dict[str, dict[str, Any]]
+) -> list[Path]:
+    """Collect a run-owned artifact set without modifying previous evidence."""
+    attempt = evidence_directory("running-process-release-")
+    log(f"Release artifact evidence: {attempt}")
+    built: list[Path] = []
+    names: set[str] = set()
 
     for workflow_file, run_id in runs.items():
         artifact_name = WORKFLOWS[workflow_file]
-        workflow_temp = temp / workflow_file.removesuffix(".yml")
+        workflow_temp = attempt / workflow_file.removesuffix(".yml")
         workflow_temp.mkdir()
-        run(
-            [
-                "gh",
-                "run",
-                "download",
-                str(run_id),
-                "--repo",
-                repo,
-                "--pattern",
-                artifact_name,
-                "--dir",
-                str(workflow_temp),
-            ]
-        )
-
         artifact_dir = workflow_temp / artifact_name
-        if not artifact_dir.is_dir():
-            raise SystemExit(
-                f"{workflow_file} did not produce expected artifact directory {artifact_name}"
-            )
-
-    built: list[Path] = []
-    for workflow_file, artifact_name in WORKFLOWS.items():
-        artifact_dir = temp / workflow_file.removesuffix(".yml") / artifact_name
+        download_verified_artifact(repo, run_id, artifact_name, states[workflow_file], artifact_dir)
+        wheel_found = False
         for path in artifact_dir.rglob("*"):
-            if not path.is_file():
+            if path.is_symlink():
+                raise SystemExit(f"release artifact contains a symlink: {path}")
+            if not path.is_file() or not (path.suffix == ".whl" or path.name.endswith(".tar.gz")):
                 continue
-            if path.suffix not in {".whl", ".gz"}:
-                continue
-            target = DIST_DIR / path.name
-            shutil.copy2(path, target)
-            built.append(target)
+            if path.name in names:
+                raise SystemExit(f"duplicate release artifact filename: {path.name}")
+            names.add(path.name)
+            wheel_found |= path.suffix == ".whl"
+            built.append(path)
+        if not wheel_found:
+            raise SystemExit(f"{workflow_file} did not produce a wheel")
 
-    shutil.rmtree(temp)
-
-    wheels = [path for path in built if path.suffix == ".whl"]
+    if set(runs) != set(WORKFLOWS):
+        raise SystemExit("release artifact collection did not include every workflow")
     sdists = [path for path in built if path.name.endswith(".tar.gz")]
-    if len(wheels) < len(WORKFLOWS):
-        raise SystemExit(f"expected at least {len(WORKFLOWS)} wheels, found {len(wheels)}")
     if len(sdists) != 1:
         raise SystemExit(f"expected exactly one sdist, found {len(sdists)}")
     return sorted(built)
@@ -340,7 +420,16 @@ def select_expected_artifacts(
     return matched, missing
 
 
-def filter_missing_artifacts(artifacts: list[Path], existing_files: set[str]) -> list[Path]:
+def filter_missing_artifacts(artifacts: list[Path], existing_files: dict[str, str]) -> list[Path]:
+    by_name = {path.name: path for path in artifacts}
+    for filename, expected_digest in existing_files.items():
+        path = by_name.get(filename)
+        if path is None:
+            raise SystemExit(f"existing PyPI artifact has no local counterpart: {filename}")
+        with path.open("rb") as stream:
+            actual_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual_digest != expected_digest:
+            raise SystemExit(f"existing PyPI artifact digest mismatch: {filename}")
     missing = [path for path in artifacts if path.name not in existing_files]
     if missing:
         log("Artifacts missing from PyPI:")
@@ -351,22 +440,53 @@ def filter_missing_artifacts(artifacts: list[Path], existing_files: set[str]) ->
     return missing
 
 
-def publish_crates(*, dry_run: bool) -> None:
+def preflight_unpublished_crates(source: Path, version: str) -> None:
+    """Fail before any upload if a crate version already exists or cannot be checked."""
+    with (source / "Cargo.toml").open("rb") as stream:
+        workspace_version = (
+            tomllib.load(stream).get("workspace", {}).get("package", {}).get("version")
+        )
+    for crate in PUBLISHABLE_CRATES:
+        with (source / "crates" / crate / "Cargo.toml").open("rb") as stream:
+            package = tomllib.load(stream)["package"]
+        crate_version = package.get("version")
+        if crate_version == {"workspace": True}:
+            crate_version = workspace_version
+        if package.get("name") != crate or crate_version != version:
+            raise SystemExit(f"crate manifest identity/version mismatch: {crate}")
+        url = (
+            "https://crates.io/api/v1/crates/"
+            f"{urllib.parse.quote(crate, safe='')}/{urllib.parse.quote(version, safe='')}"
+        )
+        request = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "running-process-release (https://github.com/zackees/running-process)"
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10):
+                pass
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                continue
+            raise
+        raise SystemExit(f"crate version already exists and cannot be verified: {crate} {version}")
+
+
+def publish_crates(*, dry_run: bool, source: Path, sha: str) -> None:
     """Publish Rust crates to crates.io in dependency order."""
     for crate in PUBLISHABLE_CRATES:
+        check_release_source(source, sha)
         log(f"Publishing {crate} to crates.io")
         cmd = _cargo_command("publish", "-p", crate, "--no-verify")
         if dry_run:
             cmd.append("--dry-run")
-        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+        result = subprocess.run(cmd, cwd=source, capture_output=True, text=True, errors="replace")
         log(f"  $ {' '.join(cmd)}")
         if result.returncode != 0:
-            stderr_lower = result.stderr.lower()
-            if "already" in stderr_lower and (
-                "uploaded" in stderr_lower or "exists" in stderr_lower
-            ):
-                log(f"  {crate} already published, skipping")
-                continue
+            # An existing version is not proof that crates.io holds this source.
+            # Until its checksum is verified against our package, fail closed.
             log(result.stderr)
             raise subprocess.CalledProcessError(result.returncode, cmd)
         log(result.stderr.rstrip())
@@ -392,43 +512,61 @@ def main() -> int:
     except FileNotFoundError as exc:
         raise SystemExit("gh CLI is required for remote publish flow") from exc
 
-    name, version = read_project_meta()
-    ensure_clean_and_pushed()
-    existing_files: set[str] = set()
+    branch, release_sha = ensure_clean_and_pushed()
+    source = prepare_release_source(release_sha)
+    name, version = read_project_meta(source)
+    existing_files: dict[str, str] = {}
     if not args.dry_run:
-        check_pypi_version(name, version)
-        existing_files = existing_pypi_files(name, version) or set()
+        existing_files = existing_pypi_files(name, version) or {}
+        if existing_files:
+            log(
+                f"{name} {version} already has {len(existing_files)} PyPI file(s); "
+                "verifying their digests"
+            )
 
     repo = detect_repo()
     log(f"Publishing {name} {version} via remote GitHub builds")
-    triggered = {workflow_file: trigger(repo, workflow_file) for workflow_file in WORKFLOWS}
-    runs = {
-        workflow_file: wait_for_run(repo, workflow_file, run_id)
-        for workflow_file, run_id in triggered.items()
+    runs = {workflow_file: trigger(repo, workflow_file, branch) for workflow_file in WORKFLOWS}
+    states = {
+        workflow_file: wait_for_run(repo, workflow_file, run_id, branch, release_sha)
+        for workflow_file, run_id in runs.items()
     }
-    artifacts = download_artifacts(repo, runs)
+    artifacts = download_artifacts(repo, runs, states)
+    for workflow_file, run_id in runs.items():
+        state = verified_run(repo, workflow_file, run_id, branch, release_sha)
+        if (
+            state.get("status") != "completed"
+            or state.get("conclusion") != "success"
+            or state["run_attempt"] != states[workflow_file]["run_attempt"]
+        ):
+            raise SystemExit(
+                f"workflow run changed while collecting artifacts: {workflow_file} run {run_id}"
+            )
     expected_artifacts, missing_expected = select_expected_artifacts(
         artifacts, name=name, version=version
     )
     if missing_expected:
-        log("Expected artifacts not found locally:")
-        for pattern in missing_expected:
-            log(f"  {pattern}")
+        raise SystemExit(
+            "expected release artifacts missing locally: " + ", ".join(missing_expected)
+        )
 
     if args.dry_run:
         log("Dry run artifacts:")
         for artifact in expected_artifacts:
             log(f"  {artifact.name}")
         if not args.skip_rust:
-            publish_crates(dry_run=True)
+            publish_crates(dry_run=True, source=source, sha=release_sha)
         return 0
 
+    check_release_source(source, release_sha)
     to_upload = filter_missing_artifacts(expected_artifacts, existing_files)
+    if not args.skip_rust:
+        preflight_unpublished_crates(source, version)
     if to_upload:
         run(["uv", "publish", *[str(path) for path in to_upload]])
 
     if not args.skip_rust:
-        publish_crates(dry_run=False)
+        publish_crates(dry_run=False, source=source, sha=release_sha)
 
     return 0
 
