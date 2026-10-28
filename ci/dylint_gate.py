@@ -52,11 +52,11 @@ def commands() -> list[list[str]]:
 
 
 def toolchain_installed() -> bool:
-    if not shutil.which("rustup"):
+    if not shutil.which("soldr"):
         return False
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as output:
         result = subprocess.run(
-            ["rustup", "toolchain", "list"],
+            ["soldr", "rustup", "toolchain", "list"],
             stdout=output,
             stderr=subprocess.STDOUT,
             check=False,

@@ -73,6 +73,25 @@ def test_local_lint_runs_both_dylint_libraries_in_ci_order() -> None:
     assert f'cargo-dylint-version: "{dylint_gate.DYLINT_VERSION}"' in reusable
 
 
+def test_dylint_toolchain_probe_uses_soldr_and_recognizes_nightly(monkeypatch) -> None:
+    from ci import dylint_gate
+
+    monkeypatch.setattr(dylint_gate.shutil, "which", lambda name: "/bin/soldr" if name == "soldr" else None)
+    seen = []
+
+    def fake_run(command, *, stdout, **_kwargs):
+        seen.append(command)
+        stdout.write(f"{dylint_gate.NIGHTLY}-x86_64-unknown-linux-gnu\n")
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr(dylint_gate.subprocess, "run", fake_run)
+    assert dylint_gate.toolchain_installed()
+    assert seen == [["soldr", "rustup", "toolchain", "list"]]
+    monkeypatch.setattr(dylint_gate.shutil, "which", lambda _name: None)
+    assert not dylint_gate.toolchain_installed()
+    assert len(seen) == 1
+
+
 def test_dylint_gate_skips_without_toolchain_and_fails_when_required(monkeypatch, capsys) -> None:
     from ci import dylint_gate
 
