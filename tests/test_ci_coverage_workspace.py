@@ -197,3 +197,19 @@ def test_writable_ancestor_is_rejected(monkeypatch, tmp_path: Path) -> None:
         RuntimeError, match="writable evidence ancestor|untrusted Cargo config ancestor"
     ):
         coverage_workspace.prepare_coverage_workspace(source, evidence)
+
+
+def test_known_lint_configs_are_preserved_but_modified_config_is_rejected(
+    monkeypatch, tmp_path: Path
+) -> None:
+    root = tmp_path / "snapshot"
+    root.mkdir()
+    for relative in coverage_workspace._KNOWN_LINT_CONFIGS:
+        config = root / relative
+        config.parent.mkdir(parents=True)
+        config.write_text('[target."cfg(all())"]\nlinker = "dylint-link"\n')
+    coverage_workspace._reject_unverified_cargo_config(root)
+    changed = root / "lints/running-process-env-literal/.cargo/config.toml"
+    changed.write_text('[build]\ntarget-dir = "/user/target"\n')
+    with pytest.raises(RuntimeError, match="cannot yet validate Cargo config"):
+        coverage_workspace._reject_unverified_cargo_config(root)

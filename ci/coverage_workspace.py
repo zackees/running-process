@@ -14,6 +14,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import tomllib
+
 from ci.coverage_snapshot import snapshot_source
 
 
@@ -43,14 +45,37 @@ def _run_stage(name: str, command: list[str], root: Path, env: dict[str, str]) -
         raise RuntimeError(f"coverage {name} failed ({result.returncode}); evidence: {log}")
 
 
+_KNOWN_LINT_CONFIGS = frozenset(
+    {
+        Path("lints/running-process-env-literal/.cargo/config.toml"),
+        Path("lints/running-process-platform-boundary/.cargo/config.toml"),
+    }
+)
+
+
+def _is_known_lint_config(root: Path, config: Path) -> bool:
+    if config.relative_to(root) not in _KNOWN_LINT_CONFIGS:
+        return False
+    try:
+        data = tomllib.loads(config.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        return False
+    return data == {"target": {"cfg(all())": {"linker": "dylint-link"}}}
+
+
 def _reject_unverified_cargo_config(root: Path) -> None:
     # Cargo reads configs from cwd ancestors and from nested working dirs.
-    # Do not silently discard their behavior or let them redirect writes.
+    # Preserve only the repository's known, path-free lint linker settings.
     directories = [root, *root.parents]
     directories.extend(path.parent for path in root.rglob(".cargo") if path.is_dir())
     for directory in directories:
-        if any((directory / ".cargo" / name).exists() for name in ("config", "config.toml")):
-            raise RuntimeError(f"isolated coverage cannot yet validate Cargo config: {directory}")
+        for name in ("config", "config.toml"):
+            config = directory / ".cargo" / name
+            if not config.exists():
+                continue
+            if directory.is_relative_to(root) and _is_known_lint_config(root, config):
+                continue
+            raise RuntimeError(f"isolated coverage cannot yet validate Cargo config: {config}")
     for directory in root.parents:
         if not _trusted_cargo_ancestor(directory):
             raise RuntimeError(f"untrusted Cargo config ancestor: {directory}")
