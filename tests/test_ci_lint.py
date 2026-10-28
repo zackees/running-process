@@ -76,7 +76,9 @@ def test_local_lint_runs_both_dylint_libraries_in_ci_order() -> None:
 def test_dylint_toolchain_probe_uses_soldr_and_recognizes_nightly(monkeypatch) -> None:
     from ci import dylint_gate
 
-    monkeypatch.setattr(dylint_gate.shutil, "which", lambda name: "/bin/soldr" if name == "soldr" else None)
+    monkeypatch.setattr(
+        dylint_gate.shutil, "which", lambda name: "/bin/soldr" if name == "soldr" else None
+    )
     seen = []
 
     def fake_run(command, *, stdout, **_kwargs):
