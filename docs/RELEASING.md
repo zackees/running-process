@@ -195,7 +195,7 @@ The fallback publisher dispatches each workflow and uses the returned run ID.
 It checks the repository, workflow, branch, commit, and successful first
 attempt, then downloads each artifact by ID and verifies its archive digest.
 It retains the archives, extracted files, failure logs, and a detached source
-worktree in private directories outside the checkout; their paths are printed
+worktree in separate directories outside the checkout; their paths are printed
 when created. Existing `dist/` files are left in place.
 
 The publisher requires a complete local artifact set and compares any existing
