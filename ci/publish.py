@@ -8,11 +8,13 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,6 +38,7 @@ def _cargo_command(*args: str) -> list[str]:
 
 DIST_DIR = ROOT / "dist"
 EVIDENCE_ROOT = Path(tempfile.gettempdir())
+RAW_FAILURE_SCAN_LIMIT = 16 * 1024 * 1024
 WORKFLOWS = {
     "linux-x86-build.yml": "wheels-linux-x86",
     "linux-arm-build.yml": "wheels-linux-arm",
@@ -90,8 +93,11 @@ def _captured_text_kwargs() -> dict[str, Any]:
     }
 
 
-def run_capture(cmd: list[str]) -> str:
-    result: subprocess.CompletedProcess[str] = run(cmd, **_captured_text_kwargs())
+def run_capture(cmd: list[str], *, timeout: float | None = None) -> str:
+    kwargs = _captured_text_kwargs()
+    if timeout is not None:
+        kwargs["timeout"] = timeout
+    result: subprocess.CompletedProcess[str] = run(cmd, **kwargs)
     return result.stdout.strip()
 
 
@@ -276,40 +282,177 @@ def wait_for_run(
     return state
 
 
-def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
-    logs_dir = evidence_directory("running-process-release-logs-")
+def failed_job_ids(repo: str, run_id: int) -> list[int]:
+    """Read every job through small pages; reject partial or changing listings."""
+    ids: set[int] = set()
+    failures: list[int] = []
+    expected: int | None = None
+    for page in range(1, 1001):
+        raw = run_capture(
+            [
+                "gh",
+                "api",
+                f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=30&page={page}",
+                "--jq",
+                "{total_count, jobs: [.jobs[] | {id, conclusion}]}",
+            ],
+            timeout=30,
+        )
+        response = json.loads(raw)
+        if not isinstance(response, dict):
+            raise ValueError("invalid jobs response")
+        total = response.get("total_count")
+        jobs = response.get("jobs")
+        if type(total) is not int or total < 0 or not isinstance(jobs, list):
+            raise ValueError("invalid jobs page")
+        if expected is None:
+            expected = total
+        if expected != total or len(jobs) > 30:
+            raise ValueError("inconsistent jobs page")
+        for job in jobs:
+            if not isinstance(job, dict):
+                raise ValueError("invalid job record")
+            job_id = job.get("id")
+            if type(job_id) is not int or job_id <= 0 or job_id in ids:
+                raise ValueError("duplicate or invalid job ID")
+            ids.add(job_id)
+            if job.get("conclusion") in {
+                "failure",
+                "timed_out",
+                "cancelled",
+                "action_required",
+                "startup_failure",
+            }:
+                failures.append(job_id)
+        if len(ids) == total:
+            return failures
+        if not jobs or len(ids) > total:
+            raise ValueError("incomplete jobs listing")
+    raise ValueError("jobs listing exceeds page limit")
 
-    artifact_download = run_capture_allow_failure(
-        [
-            "gh",
-            "run",
-            "download",
-            str(run_id),
-            "--repo",
-            repo,
-            "--pattern",
-            "failure-logs-*",
-            "--dir",
-            str(logs_dir),
-        ]
+
+def clean_diagnostic(data: bytes) -> str:
+    text = data.decode("utf-8", errors="replace")
+    text = "".join(
+        c
+        if c in "\n\t"
+        or (ord(c) >= 32 and ord(c) not in range(127, 160) and unicodedata.category(c) != "Cf")
+        else "?"
+        for c in text
     )
-    if artifact_download.returncode == 0:
-        log(f"  Downloaded failure log artifacts to {logs_dir}")
-        for path in sorted(logs_dir.rglob("*.log")):
-            log(f"\n  --- {workflow_file} :: {path.name} ---")
-            content = path.read_text(encoding="utf-8", errors="replace").splitlines()
-            preview = content[-60:]
-            for line in preview:
-                log(f"  | {line}")
+    return text.encode("utf-8")[:1024].decode("utf-8", errors="ignore")
+
+
+def log_failure_excerpt(path: Path, label: str) -> None:
+    """Print at most 1 KiB from both ends of a retained bounded report."""
+    size = path.stat().st_size
+    with path.open("rb") as stream:
+        if size <= 1024:
+            data = stream.read(1024)
+        else:
+            start = stream.read(700)
+            stream.seek(-256, os.SEEK_END)
+            data = start + b"\n... omitted ...\n" + stream.read(256)
+    log(f"  {label}: {path}" + (" (excerpt truncated)" if size > 1024 else ""))
+    text = clean_diagnostic(data)
+    if text:
+        log(text)
+
+
+def log_raw_failure_summary(path: Path, label: str) -> None:
+    """Surface a few possible failure signals while retaining the entire raw log."""
+    markers = (b"error", b"failed", b"failure", b"panic", b"traceback", b"fatal", b"warning")
+    hits: list[bytes] = []
+    previous = b""
+    scanned = 0
+    with path.open("rb") as stream:
+        while scanned < RAW_FAILURE_SCAN_LIMIT:
+            chunk = stream.readline(min(4096, RAW_FAILURE_SCAN_LIMIT - scanned))
+            if not chunk:
+                break
+            scanned += len(chunk)
+            probe = previous + chunk
+            lower = probe.lower()
+            positions = [lower.find(marker) for marker in markers if marker in lower]
+            if positions:
+                start = max(0, min(positions) - 128)
+                hits.append(probe[start : start + 480])
+                if len(hits) == 2:
+                    break
+            previous = chunk[-32:]
+    if not hits:
+        scope = " (scan limited)" if path.stat().st_size > scanned else ""
+        log(f"  {label}: no recognized failure signals{scope}; showing an excerpt")
+        log_failure_excerpt(path, label)
         return
+    log(f"  {label}: {path} (possible failure signals; full log retained)")
+    log(clean_diagnostic(b"\n...\n".join(hits)))
 
-    result = run_capture_allow_failure(
-        ["gh", "run", "view", str(run_id), "--repo", repo, "--log-failed"]
-    )
-    if result.stdout:
-        log(f"\n  --- {workflow_file} failed log ---")
-        for line in result.stdout.splitlines()[-120:]:
-            log(f"  | {line}")
+
+def display_failure_logs(repo: str, run_id: int, workflow_file: str) -> None:
+    """Use the bounded clud tool when available, otherwise retain exact job logs."""
+    evidence: Path | None = None
+    try:
+        evidence = evidence_directory("running-process-release-logs-")
+        jobs = failed_job_ids(repo, run_id)
+        if not jobs:
+            log(f"  {workflow_file}: no failed job log was available")
+            return
+        if len(jobs) > 8:
+            log(f"  {workflow_file}: showing 8 of {len(jobs)} failed jobs")
+        clud = shutil.which("clud") if sys.platform not in {"win32", "darwin"} else None
+        for job_id in jobs[:8]:
+            report = evidence / f"job-{job_id}-report.log"
+            if clud:
+                with report.open("xb") as stream:
+                    try:
+                        result = subprocess.run(
+                            [
+                                clud,
+                                "tool",
+                                "run",
+                                "github/ci_failure_report.py",
+                                "--",
+                                "--repo",
+                                repo,
+                                "--run",
+                                str(run_id),
+                                "--job",
+                                str(job_id),
+                            ],
+                            stdout=stream,
+                            stderr=subprocess.STDOUT,
+                            timeout=120,
+                            check=False,
+                        )
+                    except (OSError, subprocess.TimeoutExpired):
+                        result = None
+                if result is not None and result.returncode == 0 and report.stat().st_size > 0:
+                    log_failure_excerpt(report, f"job {job_id} bounded report")
+                    continue
+                log(f"  job {job_id}: bounded tool unavailable; report: {report}")
+            raw_log = evidence / f"job-{job_id}.log"
+            error_log = evidence / f"job-{job_id}-error.log"
+            with raw_log.open("xb") as out, error_log.open("xb") as err:
+                try:
+                    result = subprocess.run(
+                        ["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs"],
+                        stdout=out,
+                        stderr=err,
+                        timeout=120,
+                        check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    result = None
+            if result is None or result.returncode != 0 or raw_log.stat().st_size == 0:
+                log(f"  job {job_id}: log unavailable; evidence: {raw_log}, {error_log}")
+                continue
+            log_raw_failure_summary(raw_log, f"job {job_id} raw log")
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        log(
+            f"  {workflow_file}: failure diagnostics unavailable for run {run_id}; "
+            f"evidence: {evidence}"
+        )
 
 
 def download_verified_artifact(

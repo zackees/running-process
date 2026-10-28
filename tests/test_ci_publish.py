@@ -85,17 +85,179 @@ def test_failure_logs_do_not_overwrite_existing_dist(monkeypatch, tmp_path: Path
     (dist / "keep.log").write_text("prior", encoding="utf-8")
     monkeypatch.setattr(module, "DIST_DIR", dist)
     monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
 
-    def fake_run(cmd):
-        folder = Path(cmd[cmd.index("--dir") + 1])
-        (folder / "failure.log").write_text("failure", encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+    def fake_run(cmd, **kwargs):
+        kwargs["stdout"].write(b"failure")
+        return subprocess.CompletedProcess(cmd, 0)
 
-    monkeypatch.setattr(module, "run_capture_allow_failure", fake_run)
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
     module.display_failure_logs("owner/repo", 1, "test.yml")
     module.display_failure_logs("owner/repo", 1, "test.yml")
     assert (dist / "keep.log").read_text(encoding="utf-8") == "prior"
-    assert len(list(tmp_path.glob("running-process-release-logs-*/failure.log"))) == 2
+    assert len(list(tmp_path.glob("running-process-release-logs-*/job-44.log"))) == 2
+
+
+def test_failed_jobs_use_small_complete_pages(monkeypatch) -> None:
+    import json
+
+    module = _load_publish_module()
+    calls = []
+
+    def get(cmd, **_kwargs):
+        endpoint = cmd[2]
+        calls.append(endpoint)
+        page = int(endpoint.rsplit("page=", 1)[1])
+        start = (page - 1) * 30
+        jobs = [
+            {"id": index + 1, "conclusion": "failure" if index == 64 else "success"}
+            for index in range(start, min(start + 30, 65))
+        ]
+        return json.dumps({"total_count": 65, "jobs": jobs})
+
+    monkeypatch.setattr(module, "run_capture", get)
+    assert module.failed_job_ids("owner/repo", 1) == [65]
+    assert len(calls) == 3
+    assert all("per_page=30" in call for call in calls)
+
+
+def test_failed_job_listing_rejects_incomplete_pages(monkeypatch) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(
+        module, "run_capture", lambda _cmd, **_kwargs: '{"total_count":2,"jobs":[]}'
+    )
+    with pytest.raises(ValueError, match="incomplete"):
+        module.failed_job_ids("owner/repo", 1)
+
+
+def test_failure_report_prefers_blessed_tool(monkeypatch, tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: "/bin/clud")
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        kwargs["stdout"].write(b"bounded failure report")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    assert calls[0][:4] == ["/bin/clud", "tool", "run", "github/ci_failure_report.py"]
+    assert "--job" in calls[0]
+    assert "44" in calls[0]
+    assert "bounded failure report" in capsys.readouterr().err
+
+
+def test_blessed_report_keeps_primary_error_and_continuation(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: "/bin/clud")
+    monkeypatch.setattr(module.sys, "platform", "linux")
+
+    def fake_run(cmd, **kwargs):
+        kwargs["stdout"].write(b"primary error\n" + b"x" * 5000 + b"\nFull raw log: /evidence\n")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    output = capsys.readouterr().err
+    assert "primary error" in output
+    assert "Full raw log: /evidence" in output
+    assert "excerpt truncated" in output
+    assert len(output.encode()) < 1400
+
+
+def test_job_listing_timeout_reports_unavailable_without_hiding_failure(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+
+    def timed_out(command, *, timeout):
+        assert timeout == 30
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(module, "run_capture", timed_out)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    assert "failure diagnostics unavailable" in capsys.readouterr().err
+    assert len(list(tmp_path.glob("running-process-release-logs-*"))) == 1
+
+
+def test_failure_fallback_bounds_output_and_keeps_full_log(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+    payload = ("failure " + "é" * 100_000).encode()
+
+    def fake_run(cmd, **kwargs):
+        kwargs["stdout"].write(payload)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    output = capsys.readouterr().err
+    assert len(output.encode()) < 1400
+    assert "possible failure signals" in output
+    assert "failure" in output
+    assert next(tmp_path.glob("running-process-release-logs-*/job-44.log")).read_bytes() == payload
+
+
+def test_fallback_finds_error_in_middle_of_noisy_log(monkeypatch, tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
+    monkeypatch.setattr(module, "failed_job_ids", lambda *_args: [44])
+    monkeypatch.setattr(module.shutil, "which", lambda _name: None)
+    payload = (
+        b"routine success\n" * 3000
+        + b"error: unique compiler failure\n"
+        + b"routine success\n" * 3000
+    )
+
+    def fake_run(cmd, **kwargs):
+        kwargs["stdout"].write(payload)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module.display_failure_logs("owner/repo", 1, "test.yml")
+    output = capsys.readouterr().err
+    assert "unique compiler failure" in output
+    assert len(output.encode()) < 1400
+    assert next(tmp_path.glob("running-process-release-logs-*/job-44.log")).read_bytes() == payload
+
+
+def test_fallback_marks_unrecognized_output_and_retains_it(tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    path = tmp_path / "job.log"
+    path.write_bytes(b"routine output without diagnostic markers\n")
+    module.log_raw_failure_summary(path, "job 44")
+    output = capsys.readouterr().err
+    assert "no recognized failure signals" in output
+    assert "routine output" in output
+    assert path.read_bytes() == b"routine output without diagnostic markers\n"
+
+
+def test_fallback_marks_scan_limit_and_keeps_unscanned_evidence(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "RAW_FAILURE_SCAN_LIMIT", 32)
+    path = tmp_path / "job.log"
+    payload = b"ordinary line\n" * 30 + b"error beyond scan limit\n"
+    path.write_bytes(payload)
+    module.log_raw_failure_summary(path, "job 44")
+    output = capsys.readouterr().err
+    assert "scan limited" in output
+    assert path.read_bytes() == payload
 
 
 def test_download_artifacts_preserves_previous_and_separates_attempts(
