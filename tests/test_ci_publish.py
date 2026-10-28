@@ -308,6 +308,17 @@ def test_fallback_marks_unrecognized_output_and_retains_it(tmp_path: Path, capsy
     assert path.read_bytes() == b"routine output without diagnostic markers\n"
 
 
+def test_fallback_marks_incomplete_scan_after_a_signal(monkeypatch, tmp_path: Path, capsys) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(module, "RAW_FAILURE_SCAN_LIMIT", 32)
+    path = tmp_path / "job.log"
+    path.write_bytes(b"error first\n" + b"ordinary line\n" * 30)
+    module.log_raw_failure_summary(path, "job 44")
+    output = capsys.readouterr().err
+    assert "error first" in output
+    assert "scan incomplete" in output
+
+
 def test_fallback_marks_scan_limit_and_keeps_unscanned_evidence(
     monkeypatch, tmp_path: Path, capsys
 ) -> None:

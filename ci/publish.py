@@ -401,7 +401,8 @@ def log_raw_failure_summary(path: Path, label: str) -> None:
         log(f"  {label}: no recognized failure signals{scope}; showing an excerpt")
         log_failure_excerpt(path, label)
         return
-    log(f"  {label}: {path} (possible failure signals; full log retained)")
+    incomplete = "scan incomplete; " if path.stat().st_size > scanned else ""
+    log(f"  {label}: {path} (possible failure signals; {incomplete}full log retained)")
     log(clean_diagnostic(b"\n...\n".join(hits)))
 
 
