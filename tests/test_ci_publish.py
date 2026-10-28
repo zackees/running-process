@@ -111,7 +111,11 @@ def test_failed_jobs_use_small_complete_pages(monkeypatch) -> None:
         page = int(endpoint.rsplit("page=", 1)[1])
         start = (page - 1) * 30
         jobs = [
-            {"id": index + 1, "conclusion": "failure" if index == 64 else "success"}
+            {
+                "id": index + 1,
+                "status": "completed",
+                "conclusion": "failure" if index == 64 else "success",
+            }
             for index in range(start, min(start + 30, 65))
         ]
         return json.dumps({"total_count": 65, "jobs": jobs})
@@ -128,6 +132,19 @@ def test_failed_job_listing_rejects_incomplete_pages(monkeypatch) -> None:
         module, "run_capture", lambda _cmd, **_kwargs: '{"total_count":2,"jobs":[]}'
     )
     with pytest.raises(ValueError, match="incomplete"):
+        module.failed_job_ids("owner/repo", 1)
+
+
+def test_failed_job_listing_rejects_nonterminal_job(monkeypatch) -> None:
+    module = _load_publish_module()
+    monkeypatch.setattr(
+        module,
+        "run_capture",
+        lambda _cmd, **_kwargs: (
+            '{"total_count":1,"jobs":[{"id":1,"status":"in_progress","conclusion":null}]}'
+        ),
+    )
+    with pytest.raises(ValueError, match="nonterminal"):
         module.failed_job_ids("owner/repo", 1)
 
 

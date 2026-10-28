@@ -294,7 +294,7 @@ def failed_job_ids(repo: str, run_id: int) -> list[int]:
                 "api",
                 f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=30&page={page}",
                 "--jq",
-                "{total_count, jobs: [.jobs[] | {id, conclusion}]}",
+                "{total_count, jobs: [.jobs[] | {id, status, conclusion}]}",
             ],
             timeout=30,
         )
@@ -315,6 +315,8 @@ def failed_job_ids(repo: str, run_id: int) -> list[int]:
             job_id = job.get("id")
             if type(job_id) is not int or job_id <= 0 or job_id in ids:
                 raise ValueError("duplicate or invalid job ID")
+            if job.get("status") != "completed" or not isinstance(job.get("conclusion"), str):
+                raise ValueError("job listing includes nonterminal or unknown status")
             ids.add(job_id)
             if job.get("conclusion") in {
                 "failure",
