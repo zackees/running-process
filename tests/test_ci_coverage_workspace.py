@@ -66,6 +66,7 @@ def test_preparation_keeps_original_and_uses_owned_paths(monkeypatch, tmp_path: 
     assert (source / ".venv" / "keep").read_text() == "existing environment"
     assert prepared.env["CARGO_TARGET_DIR"] == str(prepared.root / "target")
     assert prepared.env["ZCCACHE_DISABLE"] == "1"
+    assert prepared.env["UV_NO_BUILD"] == "1"
     assert prepared.env["CARGO_HOME"] == str(prepared.evidence / "cargo-home")
     assert prepared.env["SOLDR_CACHE_DIR"] == str(prepared.evidence / "soldr-cache")
     assert prepared.env["HOME"] == str(prepared.evidence / "home")

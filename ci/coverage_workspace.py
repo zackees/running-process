@@ -152,6 +152,8 @@ def prepare_coverage_workspace(source: Path, evidence_parent: Path) -> CoverageW
     env["TMP"] = env["TMPDIR"]
     env["TEMP"] = env["TMPDIR"]
     env["UV_PROJECT_ENVIRONMENT"] = str(virtualenv)
+    # Dependency staging must not unexpectedly build native projects.
+    env["UV_NO_BUILD"] = "1"
     env["CARGO_TARGET_DIR"] = str(root / "target")
     env["ZCCACHE_DISABLE"] = "1"
     _run_stage(
