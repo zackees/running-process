@@ -1051,3 +1051,150 @@ fn spawn_argv_reports_negative_signal_in_wait_and_try_wait() {
     assert_eq!(child.wait().expect("wait"), -9);
     assert_eq!(child.try_wait().expect("try wait"), Some(-9));
 }
+
+// #1346: a retained leader must remain waitable until the caller explicitly
+// releases successful ownership, without killing intentional descendants.
+#[test]
+fn release_descendant_fixture() {
+    let Ok(role) = std::env::var("RP_RELEASE_1346_ROLE") else {
+        return;
+    };
+    if role == "leader" {
+        let test_name = format!(
+            "{}::release_descendant_fixture",
+            module_path!().split_once("::").unwrap().1
+        );
+        let mut descendant = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test_name, "--nocapture"])
+            .env("RP_RELEASE_1346_ROLE", "descendant")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        // Keep a reaper while the leader lives; exiting intentionally leaves
+        // the descendant to the operating system after successful release.
+        std::thread::spawn(move || {
+            let _ = descendant.wait();
+        });
+    } else if role == "descendant" {
+        let directory = PathBuf::from(std::env::var_os("RP_RELEASE_1346_DIR").unwrap());
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !directory.join("go").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if directory.join("go").exists() {
+            std::fs::write(directory.join("survived"), b"yes").unwrap();
+        }
+    } else if role == "failed" {
+        std::process::exit(7);
+    } else if role == "running" {
+        std::thread::sleep(Duration::from_secs(8));
+    }
+}
+
+fn release_fixture_child(role: &str, directory: &std::path::Path) -> running_process::SpawnedChild {
+    let test_name = format!(
+        "{}::release_descendant_fixture",
+        module_path!().split_once("::").unwrap().1
+    );
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", &test_name, "--nocapture"])
+        .env("RP_RELEASE_1346_ROLE", role)
+        .env("RP_RELEASE_1346_DIR", directory);
+    let stdio = SpawnStdio {
+        stdin: StdioSource::Null,
+        stdout: StdioSource::Null,
+        stderr: StdioSource::Null,
+        drain_timeout: None,
+        ..SpawnStdio::default()
+    };
+    spawn(&mut command, stdio).unwrap()
+}
+
+#[test]
+fn release_success_keeps_descendant_and_disables_control() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = release_fixture_child("leader", dir.path());
+    child.retain_exit_identity().unwrap();
+    assert_eq!(child.wait().unwrap(), 0);
+    child.release_after_success().unwrap();
+    assert!(child.kill_tree().is_err());
+    assert!(child.kill().is_err());
+    assert!(child.try_wait().is_err());
+    assert!(child.wait().is_err());
+    assert!(child.retain_exit_identity().is_err());
+    assert!(child.release_after_success().is_err());
+    drop(child);
+    std::fs::write(dir.path().join("go"), b"go").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !dir.path().join("survived").exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        dir.path().join("survived").exists(),
+        "successful descendant was terminated"
+    );
+}
+
+#[test]
+fn release_refuses_running_failed_or_unretained_leaders() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut running = release_fixture_child("running", dir.path());
+    running.retain_exit_identity().unwrap();
+    assert!(running.release_after_success().is_err());
+    running.kill_tree().unwrap();
+    assert_ne!(running.wait().unwrap(), 0);
+    assert!(running.release_after_success().is_err());
+    drop(running);
+    let mut failed = release_fixture_child("failed", dir.path());
+    failed.retain_exit_identity().unwrap();
+    assert_eq!(failed.wait().unwrap(), 7);
+    assert!(failed.release_after_success().is_err());
+    drop(failed);
+    let mut unretained = release_fixture_child("leader", dir.path());
+    assert!(unretained.release_after_success().is_err());
+    unretained.kill_tree().unwrap();
+}
+
+#[test]
+fn custom_control_without_release_support_stays_owned() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    struct Custom(Arc<AtomicBool>);
+    impl running_process::SpawnedChildControl for Custom {
+        fn kill(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn wait(&mut self) -> std::io::Result<i32> {
+            Ok(0)
+        }
+        fn try_wait(&mut self) -> std::io::Result<Option<i32>> {
+            Ok(Some(0))
+        }
+        fn shutdown(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+        fn retain_exit_identity(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let mut child = running_process::SpawnedChild::from_parts(
+        1,
+        None,
+        None,
+        None,
+        Box::new(Custom(Arc::clone(&shutdown))),
+    );
+    child.retain_exit_identity().unwrap();
+    assert_eq!(
+        child.release_after_success().unwrap_err().kind(),
+        std::io::ErrorKind::Unsupported
+    );
+    drop(child);
+    assert!(shutdown.load(Ordering::SeqCst));
+}

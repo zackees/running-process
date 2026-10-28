@@ -343,6 +343,8 @@ impl DaemonChild {
 /// Dropping this value shuts down the contained process group.
 pub struct SpawnedChild {
     pub(crate) kill_on_drop: bool,
+    pub(crate) identity_retained: bool,
+    pub(crate) released: bool,
     /// Writable parent end when standard input was configured as a pipe.
     pub stdin: Option<std::process::ChildStdin>,
     /// Readable parent end when standard output was configured as a pipe.
@@ -366,6 +368,11 @@ pub trait SpawnedChildControl:
     fn try_wait(&mut self) -> std::io::Result<Option<i32>>;
     fn shutdown(&mut self);
     fn retain_exit_identity(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+    }
+    /// Release only an already-observed successful retained leader. Custom
+    /// backends must explicitly implement safe release or remain unsupported.
+    fn release_after_success(&mut self) -> std::io::Result<()> {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
     }
     #[cfg(feature = "independent-spawn")]
@@ -394,6 +401,8 @@ impl SpawnedChild {
     ) -> Self {
         Self {
             kill_on_drop: true,
+            identity_retained: false,
+            released: false,
             stdin,
             stdout,
             stderr,
@@ -406,10 +415,44 @@ impl SpawnedChild {
     /// The native Unix backend retains the waitable leader only when the
     /// drain watcher was disabled at spawn. Unsupported controls fail closed.
     pub fn retain_exit_identity(&mut self) -> std::io::Result<()> {
-        self.inner.retain_exit_identity()
+        self.ensure_owned()?;
+        self.inner.retain_exit_identity()?;
+        self.identity_retained = true;
+        Ok(())
+    }
+
+    /// Release a retained, successfully exited leader without terminating its
+    /// surviving descendants. The caller must finish all output draining and
+    /// cleanup decisions first. A running or unsuccessful leader is refused,
+    /// leaving the handle owned and its normal drop policy intact. After a
+    /// successful release this handle cannot be used for process control.
+    pub fn release_after_success(&mut self) -> std::io::Result<()> {
+        self.ensure_owned()?;
+        if !self.identity_retained {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "exit identity was not retained",
+            ));
+        }
+        self.inner.release_after_success()?;
+        self.kill_on_drop = false;
+        self.released = true;
+        Ok(())
+    }
+
+    fn ensure_owned(&self) -> std::io::Result<()> {
+        if self.released {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "child identity was released",
+            ))
+        } else {
+            Ok(())
+        }
     }
     #[cfg(feature = "independent-spawn")]
     pub(crate) fn commit_detached(&mut self) -> std::io::Result<()> {
+        self.ensure_owned()?;
         self.inner.detach()?;
         self.kill_on_drop = false;
         Ok(())
@@ -421,6 +464,7 @@ impl SpawnedChild {
     /// Unix group signaling is best effort and can fail without an error;
     /// callers needing confirmed termination must verify it separately.
     pub fn kill_tree(&mut self) -> std::io::Result<()> {
+        self.ensure_owned()?;
         self.inner.kill_tree()
     }
     /// Return the operating-system process identifier.
@@ -430,16 +474,19 @@ impl SpawnedChild {
 
     /// Forcibly terminate the child on a best-effort basis.
     pub fn kill(&mut self) -> std::io::Result<()> {
+        self.ensure_owned()?;
         self.inner.kill()
     }
 
     /// Wait for the child and return its numeric exit code.
     pub fn wait(&mut self) -> std::io::Result<i32> {
+        self.ensure_owned()?;
         self.inner.wait()
     }
 
     /// Return the exit code if the child has finished without blocking.
     pub fn try_wait(&mut self) -> std::io::Result<Option<i32>> {
+        self.ensure_owned()?;
         self.inner.try_wait()
     }
 }
