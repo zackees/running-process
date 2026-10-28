@@ -865,12 +865,14 @@ def test_main_runs_coverage_when_the_preflight_passes(
 ) -> None:
     """Guard against the preflight blocking a healthy toolchain."""
     commands: list[list[str]] = []
+    target_dirs: list[str | None] = []
+    monkeypatch.setenv("CARGO_TARGET_DIR", "/original-target")
 
     monkeypatch.delenv(ci_test.GITHUB_ACTIONS_ENV, raising=False)
     monkeypatch.delenv(ci_test.IN_RUNNING_PROCESS_ENV, raising=False)
     monkeypatch.delenv("RUNNING_PROCESS_LIVE_TESTS", raising=False)
     monkeypatch.delenv(ci_test.SKIP_LINUX_DOCKER_ENV, raising=False)
-    monkeypatch.setattr(ci_test, "cargo_command", lambda *args: ["cargo", *args])
+    monkeypatch.setattr(ci_test, "cargo_command", lambda *args: ["managed-tool", *args])
     monkeypatch.setattr(ci_test, "ensure_dev_wheel", lambda *args, **kwargs: "built")
     monkeypatch.setattr(ci_test, "load_env_helpers", lambda: (lambda: None, lambda: {}))
     monkeypatch.setattr(ci_test, "_ensure_nextest_installed", lambda: True)
@@ -889,7 +891,11 @@ def test_main_runs_coverage_when_the_preflight_passes(
     monkeypatch.setattr(
         ci_test,
         "run",
-        lambda cmd, extra_env=None: commands.append(list(cmd)) or 0,
+        lambda cmd, extra_env=None: (
+            commands.append(list(cmd))
+            or target_dirs.append(os.environ.get("CARGO_TARGET_DIR"))
+            or 0
+        ),
     )
 
     result = ci_test.main(["--coverage"])
@@ -899,6 +905,10 @@ def test_main_runs_coverage_when_the_preflight_passes(
         f"coverage should have run; issued {commands}"
     )
     assert ci_test._brokered_backend_ui_test_command() in commands
+    fixture = ["managed-tool", "build", "-p", "testbins", "--target-dir", "/tmp/target"]
+    assert fixture in commands
+    assert target_dirs[commands.index(fixture)] == "/tmp/target"
+    assert target_dirs[commands.index(ci_test._rust_coverage_test_command())] == "/tmp/target"
     assert ci_test._rust_coverage_test_command() in commands
     for example_command in ci_test._rust_coverage_example_commands():
         assert example_command in commands

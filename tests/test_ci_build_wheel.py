@@ -113,3 +113,15 @@ class MaturinTargetDirTest(unittest.TestCase):
                 build_wheel.maturin_target_dir({build_wheel.COVERAGE_MODE_ENV: "1"}),
                 Path("/repo/target"),
             )
+
+    def test_coverage_uses_the_configured_llvm_cov_target(self) -> None:
+        with patch.object(build_wheel, "ROOT", Path("/repo")):
+            self.assertEqual(
+                build_wheel.maturin_target_dir(
+                    {
+                        build_wheel.COVERAGE_MODE_ENV: "1",
+                        "CARGO_LLVM_COV_TARGET_DIR": "/private/coverage-target",
+                    }
+                ),
+                Path("/private/coverage-target"),
+            )

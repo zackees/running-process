@@ -38,7 +38,8 @@ def maturin_target_dir(env: dict[str, str]) -> Path:
     tree that cargo-llvm-cov reads when it merges the report.
     """
     if env.get(COVERAGE_MODE_ENV) == "1":
-        return ROOT / "target"
+        configured = env.get("CARGO_LLVM_COV_TARGET_DIR")
+        return Path(configured) if configured else ROOT / "target"
     return ROOT / "target" / "maturin"
 
 

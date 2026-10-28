@@ -725,6 +725,8 @@ def main(argv: list[str] | None = None) -> int:
             print(str(exc), file=sys.stderr, flush=True)
             return 1
         os.environ.update(coverage_env)
+        # Keep fixtures and test executables together for non-default targets.
+        os.environ["CARGO_TARGET_DIR"] = str(_rust_coverage_profile_dir(coverage_env))
         # The external-test contract requires cleaning after the environment
         # is established and before any instrumented binary is built.
         if run(_rust_coverage_clean_command()) != 0:
@@ -780,7 +782,7 @@ def main(argv: list[str] | None = None) -> int:
                         "-p",
                         "testbins",
                         "--target-dir",
-                        "target",
+                        str(_rust_coverage_profile_dir(coverage_env)),
                     )
                 )
                 != 0
