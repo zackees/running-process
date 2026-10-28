@@ -208,8 +208,8 @@ that a previously published crate matches the selected commit. A partial
 crates.io release therefore requires a separate, checksum-verified recovery
 procedure; this fallback cannot resume it yet.
 
-On a failed fallback run, the publisher reads job metadata in pages of 30 and
-shows at most eight failed jobs. It uses CLUD's bounded job report when available
+On a failed fallback run, the publisher reads job metadata in pages of 30 for
+at most two minutes and shows at most eight failed jobs. It uses CLUD's bounded job report when available
 on a supported platform; otherwise it saves each job log and prints a bounded
 set of possible failure signals. The fallback scans at most 16 MiB per log and
 marks a limited scan. The printed evidence paths provide the complete retained

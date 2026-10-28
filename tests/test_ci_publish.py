@@ -135,6 +135,21 @@ def test_failed_job_listing_rejects_incomplete_pages(monkeypatch) -> None:
         module.failed_job_ids("owner/repo", 1)
 
 
+def test_failed_job_listing_has_an_overall_deadline(monkeypatch) -> None:
+    import json
+    from types import SimpleNamespace
+
+    module = _load_publish_module()
+    ticks = iter([0.0, 0.0, 121.0])
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    jobs = [{"id": i, "status": "completed", "conclusion": "success"} for i in range(1, 31)]
+    monkeypatch.setattr(
+        module, "run_capture", lambda _cmd, **_kwargs: json.dumps({"total_count": 31, "jobs": jobs})
+    )
+    with pytest.raises(TimeoutError, match="observation deadline"):
+        module.failed_job_ids("owner/repo", 1)
+
+
 def test_failed_job_listing_rejects_nonterminal_job(monkeypatch) -> None:
     module = _load_publish_module()
     monkeypatch.setattr(
@@ -209,7 +224,7 @@ def test_job_listing_timeout_reports_unavailable_without_hiding_failure(
     monkeypatch.setattr(module, "EVIDENCE_ROOT", tmp_path)
 
     def timed_out(command, *, timeout):
-        assert timeout == 30
+        assert 0 < timeout <= 30
         raise subprocess.TimeoutExpired(command, timeout)
 
     monkeypatch.setattr(module, "run_capture", timed_out)

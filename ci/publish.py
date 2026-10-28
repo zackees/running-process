@@ -287,7 +287,11 @@ def failed_job_ids(repo: str, run_id: int) -> list[int]:
     ids: set[int] = set()
     failures: list[int] = []
     expected: int | None = None
+    deadline = time.monotonic() + 120
     for page in range(1, 1001):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("jobs listing exceeded observation deadline")
         raw = run_capture(
             [
                 "gh",
@@ -296,7 +300,7 @@ def failed_job_ids(repo: str, run_id: int) -> list[int]:
                 "--jq",
                 "{total_count, jobs: [.jobs[] | {id, status, conclusion}]}",
             ],
-            timeout=30,
+            timeout=min(30, remaining),
         )
         response = json.loads(raw)
         if not isinstance(response, dict):
