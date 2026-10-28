@@ -190,3 +190,17 @@ macOS files are manual wheel-collection entry points used by
 `ci/publish.py`'s fallback path. They do not run on every push, build
 standalone release binaries, or gate `auto-release.yml`. Keep their filenames
 and artifact names stable: the fallback publisher maps one to the other.
+
+The fallback publisher dispatches each workflow and uses the returned run ID.
+It checks the repository, workflow, branch, commit, and successful first
+attempt, then downloads each artifact by ID and verifies its archive digest.
+It retains the archives, extracted files, failure logs, and a detached source
+worktree in private directories outside the checkout; their paths are printed
+when created. Existing `dist/` files are left in place.
+
+The publisher requires a complete local artifact set and compares any existing
+PyPI file against its local SHA-256. It checks every crate version before the
+first upload and stops if a version already exists: it cannot yet establish
+that a previously published crate matches the selected commit. A partial
+crates.io release therefore requires a separate, checksum-verified recovery
+procedure; this fallback cannot resume it yet.
