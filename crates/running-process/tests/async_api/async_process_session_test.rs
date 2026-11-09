@@ -197,10 +197,29 @@ async fn session_kill_and_wait_remain_responsive_while_stdin_is_blocked() {
     );
 }
 
+/// Niceness for the CPU fixture: never below the test process's own.
+///
+/// Lowering niceness needs `CAP_SYS_NICE`. The local gate runs its process
+/// tree SCHED_IDLE at nice 10, so a hard-coded nice 5 is a privileged
+/// *decrease* there and spawn correctly fails with `PermissionDenied`.
+#[cfg(unix)]
+fn positive_nice_request() -> i32 {
+    // SAFETY: getpriority takes no pointers. Querying the calling process
+    // cannot fail, so -1 here is a real niceness, not an error sentinel.
+    let current = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+    current.max(5)
+}
+
+/// Windows maps nice to a priority class; keep the original request there.
+#[cfg(not(unix))]
+fn positive_nice_request() -> i32 {
+    5
+}
+
 #[tokio::test]
 async fn session_cpu_sample_is_identity_bound_and_progresses_when_supported() {
     let mut session = AsyncProcessBuilder::new(testbin("testbin-session-cpu-spinner"))
-        .nice(Some(5))
+        .nice(Some(positive_nice_request()))
         .session(options());
     session.start().await.expect("start CPU fixture");
     let before = session.cpu_time().await.expect("CPU sample request");
