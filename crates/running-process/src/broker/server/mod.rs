@@ -112,8 +112,9 @@ pub use idle_coord::{
 };
 pub use instance::{BrokerInstanceError, BrokerInstanceKey};
 pub use perf_guard::{
-    enforce_hello_latency_budget, summarize_hello_latencies, HelloLatencySummary, PerfGuardError,
-    HELLO_P50_BUDGET, HELLO_P99_BUDGET, HELLO_PERF_GUARD_ENV, HELLO_PERF_SAMPLE_COUNT,
+    enforce_hello_latency_budget, evaluate_hello_perf_run, summarize_hello_latencies,
+    HelloLatencySummary, HelloPerfVerdict, HostLoad, PerfGuardError, HELLO_P50_BUDGET,
+    HELLO_P99_BUDGET, HELLO_PERF_GUARD_ENV, HELLO_PERF_MAX_LOAD_PER_CPU, HELLO_PERF_SAMPLE_COUNT,
 };
 pub use recovery::{
     BackendRecoveryDecision, BackendRecoveryPolicy, BackendRecoveryRefusalReason,

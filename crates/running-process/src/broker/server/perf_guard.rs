@@ -26,7 +26,7 @@ pub struct HelloLatencySummary {
 }
 
 /// Errors returned when a perf run violates the v1 budget.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PerfGuardError {
     /// No samples were supplied.
     #[error("hello perf guard received no samples")]
@@ -98,6 +98,69 @@ pub fn enforce_hello_latency_budget(
         });
     }
     Ok(summary)
+}
+
+/// Host load per CPU above which the Hello perf budget is not evaluated.
+///
+/// A 1-minute load average above the number of available CPUs means runnable
+/// work is queueing for a core, so a latency miss measures the host rather
+/// than the tree (#1324). The budgets themselves stay frozen.
+pub const HELLO_PERF_MAX_LOAD_PER_CPU: f64 = 1.0;
+
+/// Host load observed before a Hello perf run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HostLoad {
+    /// 1-minute load average.
+    pub load1: f64,
+    /// CPUs available to this process.
+    pub cpus: usize,
+}
+
+impl HostLoad {
+    /// Whether the host is too busy for the budget to mean anything.
+    pub fn is_oversubscribed(&self) -> bool {
+        let cpus = self.cpus.max(1) as f64;
+        self.load1 / cpus > HELLO_PERF_MAX_LOAD_PER_CPU
+    }
+}
+
+/// Outcome of a Hello perf run that accounts for host load.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HelloPerfVerdict {
+    /// The run met the frozen budget.
+    WithinBudget(HelloLatencySummary),
+    /// The run missed the budget on an oversubscribed host; the budget was
+    /// not evaluated and the miss must be reported, not hidden.
+    HostTooBusy {
+        /// Summary of the measured run.
+        summary: HelloLatencySummary,
+        /// Load observed before measuring.
+        load: HostLoad,
+        /// The budget violation that was not enforced.
+        miss: PerfGuardError,
+    },
+}
+
+/// Enforce the frozen budget unless the host was oversubscribed when the run
+/// started. A quiet host, or an unknown load, is always held to the budget.
+pub fn evaluate_hello_perf_run(
+    samples: &[Duration],
+    load: Option<HostLoad>,
+) -> Result<HelloPerfVerdict, PerfGuardError> {
+    match enforce_hello_latency_budget(samples) {
+        Ok(summary) => Ok(HelloPerfVerdict::WithinBudget(summary)),
+        Err(miss @ (PerfGuardError::P50Exceeded { .. } | PerfGuardError::P99Exceeded { .. })) => {
+            match load {
+                Some(load) if load.is_oversubscribed() => Ok(HelloPerfVerdict::HostTooBusy {
+                    summary: summarize_hello_latencies(samples)?,
+                    load,
+                    miss,
+                }),
+                _ => Err(miss),
+            }
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn percentile_nearest_rank(sorted: &[Duration], percentile: usize) -> Duration {

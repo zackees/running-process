@@ -11,9 +11,10 @@ use running_process::broker::protocol::{
     FrameKind, Hello, HelloReply, PayloadEncoding, ServiceDefinition,
 };
 use running_process::broker::server::{
-    enforce_hello_latency_budget, local_socket_name, serve_local_socket_connections,
-    summarize_hello_latencies, HelloHandler, PerfGuardError, RegisteredBackend, HELLO_P50_BUDGET,
-    HELLO_P99_BUDGET, HELLO_PERF_GUARD_ENV, HELLO_PERF_SAMPLE_COUNT,
+    enforce_hello_latency_budget, evaluate_hello_perf_run, local_socket_name,
+    serve_local_socket_connections, summarize_hello_latencies, HelloHandler, HelloPerfVerdict,
+    HostLoad, PerfGuardError, RegisteredBackend, HELLO_P50_BUDGET, HELLO_P99_BUDGET,
+    HELLO_PERF_GUARD_ENV, HELLO_PERF_SAMPLE_COUNT,
 };
 
 const HELLO_PERF_WARMUP_COUNT: usize = 256;
@@ -107,19 +108,137 @@ fn real_socket_hello_roundtrip_perf_gate() {
         return;
     }
 
+    let load = read_host_load();
+    match load {
+        Some(load) => eprintln!(
+            "real socket Hello perf gate: host load {:.2} on {} cpus before measuring",
+            load.load1, load.cpus
+        ),
+        None => eprintln!("real socket Hello perf gate: host load unknown; budget enforced"),
+    }
     let samples = collect_real_socket_hello_samples(HELLO_PERF_SAMPLE_COUNT);
-    let summary = enforce_hello_latency_budget(&samples).unwrap_or_else(|err| {
-        let summary = summarize_hello_latencies(&samples).unwrap();
-        panic!(
-            "real socket Hello perf gate failed: {err}; samples={}, p50={:?}, p99={:?}",
+    match evaluate_hello_perf_run(&samples, load) {
+        Ok(HelloPerfVerdict::WithinBudget(summary)) => eprintln!(
+            "real socket Hello perf gate: samples={}, p50={:?}, p99={:?}",
             summary.sample_count, summary.p50, summary.p99
-        );
-    });
+        ),
+        Ok(HelloPerfVerdict::HostTooBusy {
+            summary,
+            load,
+            miss,
+        }) => eprintln!(
+            "real socket Hello perf gate: host too busy (load {:.2} on {} cpus); \
+             budget not evaluated (#1324). Observed miss: {miss}; samples={}, p50={:?}, p99={:?}",
+            load.load1, load.cpus, summary.sample_count, summary.p50, summary.p99
+        ),
+        Err(err) => {
+            let summary = summarize_hello_latencies(&samples).unwrap();
+            panic!(
+                "real socket Hello perf gate failed: {err}; samples={}, p50={:?}, p99={:?}",
+                summary.sample_count, summary.p50, summary.p99
+            );
+        }
+    }
+}
 
-    eprintln!(
-        "real socket Hello perf gate: samples={}, p50={:?}, p99={:?}",
-        summary.sample_count, summary.p50, summary.p99
+/// 1-minute load from `/proc/loadavg`; `None` where it does not exist (any
+/// non-Linux host), which keeps the budget enforced there.
+fn read_host_load() -> Option<HostLoad> {
+    let text = std::fs::read_to_string("/proc/loadavg").ok()?;
+    let load1 = text.split_whitespace().next()?.parse().ok()?;
+    let cpus = thread::available_parallelism().ok()?.get();
+    Some(HostLoad { load1, cpus })
+}
+
+fn slow_p50_samples() -> Vec<Duration> {
+    vec![Duration::from_micros(201); HELLO_PERF_SAMPLE_COUNT]
+}
+
+#[test]
+fn host_load_threshold_is_load_per_cpu() {
+    assert!(!HostLoad {
+        load1: 8.0,
+        cpus: 8
+    }
+    .is_oversubscribed());
+    assert!(HostLoad {
+        load1: 8.1,
+        cpus: 8
+    }
+    .is_oversubscribed());
+    assert!(HostLoad {
+        load1: 80.0,
+        cpus: 32
+    }
+    .is_oversubscribed());
+    assert!(HostLoad {
+        load1: 1.5,
+        cpus: 0
+    }
+    .is_oversubscribed());
+}
+
+#[test]
+fn quiet_host_still_enforces_budget() {
+    let quiet = Some(HostLoad {
+        load1: 2.0,
+        cpus: 16,
+    });
+    assert_eq!(
+        evaluate_hello_perf_run(&slow_p50_samples(), quiet).unwrap_err(),
+        PerfGuardError::P50Exceeded {
+            actual: Duration::from_micros(201),
+            budget: HELLO_P50_BUDGET
+        }
     );
+}
+
+#[test]
+fn unknown_load_still_enforces_budget() {
+    assert!(matches!(
+        evaluate_hello_perf_run(&slow_p50_samples(), None),
+        Err(PerfGuardError::P50Exceeded { .. })
+    ));
+}
+
+#[test]
+fn busy_host_reports_budget_not_evaluated() {
+    let busy = HostLoad {
+        load1: 60.0,
+        cpus: 32,
+    };
+    let verdict = evaluate_hello_perf_run(&slow_p50_samples(), Some(busy)).unwrap();
+    assert!(matches!(
+        verdict,
+        HelloPerfVerdict::HostTooBusy { load, miss: PerfGuardError::P50Exceeded { .. }, .. }
+            if load == busy
+    ));
+}
+
+#[test]
+fn busy_host_within_budget_is_a_normal_pass() {
+    let busy = HostLoad {
+        load1: 60.0,
+        cpus: 32,
+    };
+    let samples = vec![Duration::from_micros(100); HELLO_PERF_SAMPLE_COUNT];
+    assert!(matches!(
+        evaluate_hello_perf_run(&samples, Some(busy)),
+        Ok(HelloPerfVerdict::WithinBudget(_))
+    ));
+}
+
+#[test]
+fn busy_host_does_not_excuse_too_few_samples() {
+    let busy = HostLoad {
+        load1: 60.0,
+        cpus: 32,
+    };
+    let samples = vec![Duration::from_micros(100); 10];
+    assert!(matches!(
+        evaluate_hello_perf_run(&samples, Some(busy)),
+        Err(PerfGuardError::TooFewSamples { .. })
+    ));
 }
 
 fn collect_real_socket_hello_samples(sample_count: usize) -> Vec<Duration> {
