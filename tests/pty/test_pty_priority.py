@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -22,6 +23,26 @@ from tests.process_helpers import (
 )
 from tests.pty._pty_helpers import _read_until_contains
 
+# Lowering niceness needs CAP_SYS_NICE. The local gate runs its whole process
+# tree SCHED_IDLE at nice 10, so a fixed request for nice 5 (including
+# ``CpuPriority.LOW``) is a privileged *decrease* there and is refused. Hosted
+# CI runs at nice 0, where nice 5 is an ordinary increase.
+_LOW_NICE = 5
+
+
+def _current_nice() -> int:
+    return os.nice(0)
+
+
+def _positive_nice_request() -> int:
+    """A positive niceness never below this process's own (POSIX only)."""
+    return max(_LOW_NICE, _current_nice())
+
+
+def _low_priority_is_privileged() -> bool:
+    """True when ``CpuPriority.LOW`` would lower this process's niceness."""
+    return _current_nice() > _LOW_NICE
+
 
 def test_pseudo_terminal_can_set_positive_nice() -> None:
     if sys.platform == "win32":
@@ -39,13 +60,14 @@ def test_pseudo_terminal_can_set_positive_nice() -> None:
         assert process.wait(timeout=5) == 0
         return
 
+    requested = _positive_nice_request()
     process = RunningProcess.pseudo_terminal(
         [sys.executable, "-c", "import os, time; time.sleep(0.3); print(os.nice(0), flush=True)"],
         text=True,
-        nice=5,
+        nice=requested,
     )
-    output = _read_until_contains(process, "5")
-    assert int(output.strip().splitlines()[-1]) >= 5
+    output = _read_until_contains(process, str(requested))
+    assert int(output.strip().splitlines()[-1]) == requested
     assert process.wait(timeout=5) == 0
 
 
@@ -80,10 +102,17 @@ def test_pseudo_terminal_accepts_priority_enum() -> None:
     if sys.platform == "win32":
         output = _read_until_contains(process, str(WINDOWS_BELOW_NORMAL_PRIORITY_CLASS))
         assert str(WINDOWS_BELOW_NORMAL_PRIORITY_CLASS) in output
+        assert process.wait(timeout=5) == 0
+    elif _low_priority_is_privileged():
+        # The PTY child applies the niceness itself before exec, so the
+        # refusal surfaces as the child's PermissionError and a failed exit.
+        output = _read_until_contains(process, "PermissionError")
+        assert "PermissionError: [Errno 13]" in output
+        assert process.wait(timeout=5) != 0
     else:
-        output = _read_until_contains(process, "5")
-        assert int(output.strip().splitlines()[-1]) >= 5
-    assert process.wait(timeout=5) == 0
+        output = _read_until_contains(process, str(_LOW_NICE))
+        assert int(output.strip().splitlines()[-1]) == _LOW_NICE
+        assert process.wait(timeout=5) == 0
 
 
 def test_interactive_can_set_positive_nice() -> None:
@@ -100,16 +129,19 @@ def test_interactive_can_set_positive_nice() -> None:
                 "time.sleep(0.3)\n"
                 f"Path(r'{output_path}').write_text(str(os.nice(0)), encoding='utf-8')\n"
             )
-            expected = 5
+            expected = _positive_nice_request()
 
         process = RunningProcess.interactive(
             [sys.executable, "-c", script],
             mode=InteractiveMode.CONSOLE_SHARED,
-            nice=5,
+            nice=5 if sys.platform == "win32" else expected,
         )
         assert process.wait(timeout=5) == 0
         observed = int(output_path.read_text(encoding="utf-8"))
-        assert observed >= expected
+        if sys.platform == "win32":
+            assert observed >= expected
+        else:
+            assert observed == expected
 
 
 def test_interactive_accepts_priority_enum() -> None:
@@ -128,7 +160,20 @@ def test_interactive_accepts_priority_enum() -> None:
                 f"{output_path}"
                 "').write_text(str(os.nice(0)), encoding='utf-8')\n"
             )
-            expected = 5
+            expected = _LOW_NICE
+            if _low_priority_is_privileged():
+                # Spawn applies the niceness before exec and fails fast.
+                with pytest.raises(
+                    RuntimeError,
+                    match=r"^failed to spawn process: Permission denied \(os error 13\)$",
+                ):
+                    RunningProcess.interactive(
+                        [sys.executable, "-c", script],
+                        mode=InteractiveMode.CONSOLE_SHARED,
+                        nice=CpuPriority.LOW,
+                    )
+                assert not output_path.exists()
+                return
 
         process = RunningProcess.interactive(
             [sys.executable, "-c", script],
@@ -137,4 +182,7 @@ def test_interactive_accepts_priority_enum() -> None:
         )
         assert process.wait(timeout=5) == 0
         observed = int(output_path.read_text(encoding="utf-8"))
-        assert observed >= expected
+        if sys.platform == "win32":
+            assert observed >= expected
+        else:
+            assert observed == expected
