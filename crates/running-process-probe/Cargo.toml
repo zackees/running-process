@@ -121,7 +121,7 @@ winapi = { version = "0.3", features = [
 
 [build-dependencies]
 prost-build = "0.14"
-protox = "0.9"
+protox = "0.10"
 
 [dev-dependencies]
 # `tempfile` for tests that exercise the cache-extract machinery
