@@ -674,9 +674,25 @@ fn captured_output_can_be_cleared_to_release_memory() {
     assert_eq!(process.captured_combined_bytes(), 0);
 }
 
+/// Niceness for positive-nice tests: never below the test process's own.
+///
+/// Lowering niceness needs `CAP_SYS_NICE`. The local gate runs its process
+/// tree SCHED_IDLE at nice 10, so a hard-coded request for nice 5 is a
+/// privileged *decrease* there and the library correctly fails fast with
+/// `Spawn(PermissionDenied)`. Requesting `max(5, current)` keeps exercising
+/// the apply-nice path both on hosted CI (nice 0 -> 5) and under the gate.
+#[cfg(unix)]
+fn positive_nice_request() -> i32 {
+    // SAFETY: getpriority takes no pointers. Querying the calling process
+    // cannot fail, so -1 here is a real niceness, not an error sentinel.
+    let current = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+    current.max(5)
+}
+
 #[test]
 #[cfg(not(windows))]
 fn applies_positive_nice_before_exec() {
+    let requested = positive_nice_request();
     let process = NativeProcess::new(ProcessConfig {
         ..config(
             CommandSpec::Argv(vec![
@@ -686,7 +702,7 @@ fn applies_positive_nice_before_exec() {
             ]),
             true,
             StdinMode::Inherit,
-            Some(5),
+            Some(requested),
         )
     });
 
@@ -698,7 +714,7 @@ fn applies_positive_nice_before_exec() {
         .unwrap()
         .parse::<i32>()
         .unwrap();
-    assert!(observed >= 5);
+    assert_eq!(observed, requested, "child runs at the requested niceness");
 }
 
 #[cfg(unix)]
@@ -706,6 +722,7 @@ fn applies_positive_nice_before_exec() {
 fn bounded_std_command_applies_positive_nice_before_exec() {
     let mut command = Command::new("python");
     command.args(["-c", "import os; print(os.nice(0))"]);
+    let requested = positive_nice_request();
 
     let output = run_std_command_bounded_with_options(
         command,
@@ -713,7 +730,7 @@ fn bounded_std_command_applies_positive_nice_before_exec() {
         4096,
         BoundedRunOptions::default()
             .kill_when_owner_dies(false)
-            .nice(Some(5)),
+            .nice(Some(requested)),
     )
     .unwrap();
 
@@ -723,7 +740,7 @@ fn bounded_std_command_applies_positive_nice_before_exec() {
         .trim()
         .parse::<i32>()
         .unwrap();
-    assert!(observed >= 5);
+    assert_eq!(observed, requested, "child runs at the requested niceness");
 }
 
 // ── Error path tests ──
