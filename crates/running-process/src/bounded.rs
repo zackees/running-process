@@ -144,7 +144,12 @@ fn run_native_process_bounded(
             });
         }
         if let Some(code) = process.poll()? {
-            process.finish_capture_drain();
+            if !process.finish_capture_drain() {
+                return Err(ProcessError::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "capture did not drain after process exit",
+                )));
+            }
             break code;
         }
         if timeout.is_some_and(|limit| started.elapsed() >= limit) {

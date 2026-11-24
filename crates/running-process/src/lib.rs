@@ -1482,15 +1482,16 @@ impl NativeProcess {
     /// short-lived grandchild's output is allowed to drain within the
     /// grace window — but if the window elapses with the pipe still held
     /// open the reader is cancelled to release the leaked thread.
-    fn finish_capture_drain(&self) {
-        self.finish_capture_drain_with_deadline(kill_drain_deadline());
+    fn finish_capture_drain(&self) -> bool {
+        self.finish_capture_drain_with_deadline(kill_drain_deadline())
     }
 
-    fn finish_capture_drain_with_deadline(&self, deadline: Instant) {
+    fn finish_capture_drain_with_deadline(&self, deadline: Instant) -> bool {
         let drained = self.wait_for_capture_completion_with_deadline_impl(deadline);
         if !drained {
             self.cancel_capture_io();
         }
+        drained
     }
 
     /// Returns `true` if the reader threads flipped both closed flags on their

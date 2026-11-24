@@ -446,6 +446,29 @@ fn bounded_run_cancels_readers_held_by_escaped_descendant() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bounded_run_rejects_incomplete_capture_after_successful_exit() {
+    let result = run_command_bounded(
+        config(
+            CommandSpec::Argv(vec![
+                "sh".into(),
+                "-c".into(),
+                "setsid sh -c 'sleep 4; printf late-output' & exit 0".into(),
+            ]),
+            false,
+            StdinMode::Null,
+            None,
+        ),
+        Some(CHILD_EXIT_WAIT),
+        4096,
+    );
+    assert!(
+        matches!(&result, Err(ProcessError::Io(error)) if error.kind() == std::io::ErrorKind::TimedOut),
+        "incomplete output must not be returned as a successful capture: {result:?}"
+    );
+}
+
 #[test]
 fn captures_stdout_and_stderr_separately_when_requested() {
     let process = NativeProcess::new(ProcessConfig {
