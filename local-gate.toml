@@ -13,9 +13,9 @@ verify = "ci.yml:ci-mode"
 verify-exempt = ["cancel-superseded"]
 mode = "shadow"
 
-# Rust lint (`soldr lint rust --check --cross-dylint` on the host, never in bosn).
+# Rust lint (`soldr lint rust --check --cross-dylint --lib --bins` on the host, never in bosn).
 [gate.lanes.rust]
-run = ["soldr", "lint", "rust", "--check", "--cross-dylint"]
+run = ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"]
 tools = ["soldr"]
 
 # Python static checks, Ruff, and repository guards (`ci.lint --no-rust`).

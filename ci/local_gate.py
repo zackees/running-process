@@ -312,7 +312,11 @@ def lint_commands() -> list[tuple[list[str], Path]]:
     return [
         *py_static_commands(),
         (["soldr", "cargo", "fmt", "--all", "--", "--check"], ROOT),
-        (["soldr", "lint", "rust", "--check", "--cross-dylint"], ROOT),
+        (
+            ["soldr", "cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+            ROOT,
+        ),
+        (["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"], ROOT),
         (
             [
                 "soldr",

@@ -198,7 +198,10 @@ class LocalGateProofTests(unittest.TestCase):
 
     def test_lint_lane_lists_soldr_lint_and_no_rust_python_checks(self) -> None:
         commands = [argv for argv, _ in local_gate.lint_commands()]
-        self.assertIn(["soldr", "lint", "rust", "--check", "--cross-dylint"], commands)
+        self.assertIn(
+            ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"],
+            commands,
+        )
         self.assertIn(["soldr", "cargo", "fmt", "--all", "--", "--check"], commands)
         self.assertTrue(
             any(argv[-3:] == ["-m", "ci.lint", "--no-rust"] for argv in commands)
