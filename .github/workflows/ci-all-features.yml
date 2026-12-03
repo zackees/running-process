@@ -65,7 +65,7 @@ jobs:
       # lane builds a different feature set than preflight. Restore-only: the
       # optional three-OS lane must not grow main's cache budget (#1216).
       - name: Set up soldr (toolchain + build cache)
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         with:
           cache: true
           save-cache: "false"

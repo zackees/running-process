@@ -38,7 +38,7 @@ class TestPreflightWorkflowContract(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertNotIn("Swatinem/rust-cache", workflow)
         setup = "\n".join(named_workflow_step(workflow, "Set up soldr (toolchain + build cache)"))
-        self.assertIn("uses: zackees/setup-soldr@v0", setup)
+        self.assertIn("uses: forge-ci/setup-soldr@v0", setup)
         self.assertIn("cache: true", setup)
         self.assertNotIn("cache: false", setup)
         self.assertIn(

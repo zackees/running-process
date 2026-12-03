@@ -53,15 +53,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m ci.cancel_superseded
 
-  # Read the exact PR head and the base's trust policy. Covered quick checks
-  # reuse a verified local proof; audit samples retain remote execution.
+  # Read the exact PR head and the base's trust policy. Client-side
+  # attestation is optional (mode = "shadow"): valid `Ci-Attestation:`
+  # trailers skip `lint`, while unattested PRs run `lint` cleanly in CI.
+  # All test and perf jobs always run in CI (GATE-019).
   ci-mode:
     name: CI mode
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      attested: ${{ steps.gate.outputs.attested }}
       trusted: ${{ steps.gate.outputs.trusted }}
-      skip_linux-quick: ${{ steps.gate.outputs.skip_linux-quick }}
+      skip_lint: ${{ steps.gate.outputs.skip_lint }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -70,8 +73,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          repository: zackees/ci.yml
-          ref: 86b63937960d00655f7ef3752ef6f15b6b06f35b
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
@@ -79,10 +82,79 @@ jobs:
         id: gate
         run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
 
+  # Consolidated host lint job (GATE-016 / RUST-034): runs `soldr lint rust
+  # --check --cross-dylint` (Clippy + env-literal Dylint across all 6 shipped
+  # targets from Linux), `cargo fmt --all -- --check`, the platform-boundary
+  # Dylint, both Dylint fixture suites, and `ci.lint --no-rust` (Python guards,
+  # contracts, Ruff, KBI checker) in one job instead of duplicating lint/dylint
+  # across every platform lane. Attested PRs skip this job; unattested PRs and
+  # default-branch pushes run it cleanly.
+  lint:
+    needs: [ci-mode]
+    name: Lint (soldr lint)
+    if: ${{ !cancelled() && needs.ci-mode.outputs.skip_lint != 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SOLDR_DYLINT_DRIVER_FALLBACK: "off"
+      SOLDR_LINKER: "default"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Restore venv
+        id: venv-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .venv
+          key: venv-ubuntu-24.04-py3.11-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            venv-ubuntu-24.04-py3.11-
+
+      - name: Set up soldr (toolchain + managed Dylint + build cache)
+        uses: forge-ci/setup-soldr@v0
+        env:
+          SOLDR_S3_CACHE_ACCESS_KEY: ${{ secrets.SOLDR_S3_CACHE_ACCESS_KEY }}
+          SOLDR_S3_CACHE_SECRET_KEY: ${{ secrets.SOLDR_S3_CACHE_SECRET_KEY }}
+          SOLDR_DYLINT_DRIVER_FALLBACK: "off"
+        with:
+          cache: true
+          s3-bucket: forge-ci-cache
+          s3-endpoint: sfo3.digitaloceanspaces.com
+          job-status: ${{ job.status }}
+          save-cache: auto
+          save-cache-remote: ${{ github.ref == 'refs/heads/main' && 'auto' || 'false' }}
+          cache-key-suffix: lint
+          cargo-registry-cache: false
+          prebuild-deps: none
+          dylint: true
+          dylint-toolchain: nightly-2026-08-15
+          cargo-dylint-version: "6.2.0"
+          dylint-link-version: "6.2.0"
+          dylint-output-cache: false
+
+      - name: Sync venv (frozen, no project install)
+        run: uv sync --frozen --group dev --no-install-project --python 3.11
+
+      - name: Host lint lane (soldr lint + Python guards)
+        env:
+          RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS: ""
+        run: uv run --no-sync --python 3.11 python ci/local_gate.py --lane lint
+
   linux-quick:
     needs: [ci-mode]
     name: Linux x64 checks
-    if: ${{ needs.ci-mode.outputs.skip_linux-quick != 'true' && (github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && inputs.full) && !(github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-full') || !((github.event.action != 'labeled' || github.event.label.name == 'ci-integration') && github.event.action != 'unlabeled'))) ) }}
+    if: ${{ github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && inputs.full) && !(github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-full') || !((github.event.action != 'labeled' || github.event.label.name == 'ci-integration') && github.event.action != 'unlabeled'))) }}
     uses: ./.github/workflows/ci-preflight.yml
     secrets: inherit
     with:
@@ -90,7 +162,6 @@ jobs:
       label: linux-x86
       rustdoc: false
       integration-test: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-integration') }}
-      dylint: true
 
   linux-full:
     needs: [ci-mode]
@@ -145,7 +216,7 @@ jobs:
   # (forge-ci/ci.yml#407).
   queue-cache-janitor:
     name: End-of-queue cache janitor
-    needs: [cancel-superseded, ci-mode, linux-quick, linux-full, macos, windows, coverage, all-features, cache-budget]
+    needs: [cancel-superseded, ci-mode, lint, linux-quick, linux-full, macos, windows, coverage, all-features, cache-budget]
     if: ${{ always() && github.event_name == 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -162,8 +233,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          repository: zackees/ci.yml
-          ref: 953c4e13691b10c1c4f1f9c39fa259fd732c5789
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false

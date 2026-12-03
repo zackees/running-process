@@ -1,14 +1,26 @@
-# Only the actual native Linux quick selection can prove these gates.
-# Full/opt-in Windows, macOS, coverage and integration selections remain remote.
-# Enforced proof skips the covered quick job; audit samples still run remotely.
+# Client-optional lint-only attestation policy (GATE-010/016/019/020).
+# All test, integration, coverage, and perf jobs always run in CI (GATE-019).
+# Valid `Ci-Attestation:` commit trailers skip `ci.yml:lint`; unattested PRs
+# run `ci.yml:lint` cleanly on CI runners.
 version: 1
+
+lanes:
+  rust:
+    stage: lint
+    run: soldr
+  py-static:
+    stage: lint
+    run: [uv, run, --no-project, --python, "3.11", python, ci/local_gate.py, --lane, py-static]
+
 gates:
-  rust/all/fmt: {lane: linux-quick, fidelity: native}
-  python/all/static: {lane: linux-quick, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/check: {lane: linux-quick, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/dylint: {lane: linux-quick, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/test: {lane: linux-quick, fidelity: native}
-  python/linux-x64/test: {lane: linux-quick, fidelity: native}
-  general/linux-x64/perf: {lane: linux-quick, fidelity: native}
+  rust/all/lint: {lane: rust}
+  python/all/basedpyright: {lane: py-static}
+  python/all/ruff-check: {lane: py-static}
+  python/all/ruff-format: {lane: py-static}
+
 jobs:
-  ci.yml:linux-quick: [rust/all/fmt, python/all/static, rust/x86_64-unknown-linux-gnu/check, rust/x86_64-unknown-linux-gnu/dylint, rust/x86_64-unknown-linux-gnu/test, python/linux-x64/test, general/linux-x64/perf]
+  ci.yml:lint:
+    - rust/all/lint
+    - python/all/basedpyright
+    - python/all/ruff-check
+    - python/all/ruff-format

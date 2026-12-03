@@ -537,7 +537,7 @@ jobs:
       # their cross-build cache family crowds out per-commit test caches
       # (#1216); the next release may compile these targets cold.
       - name: Set up soldr (toolchain + build cache)
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         with:
           cache: true
           save-cache: "false"
@@ -843,7 +843,7 @@ jobs:
           toolchain: "1.95.0"
 
       - name: Set up Soldr for crate publication
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         with:
           version: ${{ env.SOLDR_VERSION }}
           cache: false

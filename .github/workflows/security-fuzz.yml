@@ -44,8 +44,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          repository: zackees/ci.yml
-          ref: 86b63937960d00655f7ef3752ef6f15b6b06f35b
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
@@ -102,7 +102,7 @@ jobs:
       # main-only (#1216). The platform-default linker is kept for the
       # AddressSanitizer link.
       - name: Set up soldr (toolchain + build cache)
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         env:
           SOLDR_S3_CACHE_ACCESS_KEY: ${{ secrets.SOLDR_S3_CACHE_ACCESS_KEY }}
           SOLDR_S3_CACHE_SECRET_KEY: ${{ secrets.SOLDR_S3_CACHE_SECRET_KEY }}
