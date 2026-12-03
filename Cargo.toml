@@ -47,6 +47,28 @@ disallowed_methods = "deny"
 # gates each crate's opt-in to `running_process_env_direct` (#1101).
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(dylint_lib, values(any()))'] }
 
+# Authoritative target list consumed by `soldr lint`, `soldr prepare --target all`,
+# and `ci.toml` [platforms] parity (RUST-034). `soldr lint rust` Clippy-checks each
+# target from one Linux host (soldr#3378), and `--cross-dylint` runs the dylint.toml
+# library on each, eliminating duplicated per-platform lint passes.
+[workspace.metadata.soldr]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+
+# `soldr lint` (RUST-034, soldr#3958) is the single Rust lint front door on the host.
+# Its Dylint step runs `dylint.toml`'s env-literal library. `ci/local_gate.py --lane lint`
+# runs `soldr cargo fmt --all -- --check` and the host platform-boundary Dylint beside it:
+# an `extra` command cannot re-enter soldr (SOLDR_REENTRANCY_GUARD), and the built-in `fmt`
+# step rewrites cfg-gated `#[path]`/`include!` platform fragments that `cargo fmt` leaves alone.
+[workspace.metadata.soldr.lint]
+steps = ["clippy", "dylint"]
+
 [profile.release]
 # Line tables for OUR crates, so a release-mode stack can be resolved to
 # file:line all the way into the Rust frames (#803). Full `debug = true` is
@@ -87,6 +109,20 @@ strip = "none"
 # backtrace readable.
 [profile.dev.build-override]
 debug = false
+
+# forge-ci/ci.yml#585 (RUST-035) canonical third-party dependency profile.
+# Workspace crates keep their own [profile.dev] / [profile.test] settings;
+# `package."*"` matches every non-workspace dependency so sister repos share
+# identical rustc cache keys across zccache and soldrix bases.
+[profile.dev.package."*"]
+debug = false
+opt-level = 0
+codegen-units = 256
+
+[profile.test.package."*"]
+debug = false
+opt-level = 0
+codegen-units = 256
 
 # Hash crates run optimized even in dev/test builds. Identity checks hash the
 # running executable, and a debug test binary is ~170 MB: at opt-level 0 each

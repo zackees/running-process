@@ -8,8 +8,9 @@ Rules, applied to every step in ``.github/workflows/*.yml``:
 
 * ``Swatinem/rust-cache`` is banned outright (fleet rule CACHE-025,
   zackees/ci.yml#209): Rust build caching goes through
-  ``zackees/setup-soldr``.
-* ``zackees/setup-soldr`` must leave ``save-cache`` unset (its ``auto``
+  ``forge-ci/setup-soldr``.
+* ``forge-ci/setup-soldr`` (or legacy ``zackees/setup-soldr``) must leave
+  ``save-cache`` unset (its ``auto``
   default never saves on ``pull_request``), or set it to ``auto``,
   ``false``, or an expression that names ``refs/heads/main``.
   Its separate ``save-cache-remote`` permission follows the same restriction:
@@ -117,6 +118,7 @@ def check_text(path: Path, text: str) -> list[Violation]:
         action = match.group("action")
         if action not in {
             "Swatinem/rust-cache",
+            "forge-ci/setup-soldr",
             "zackees/setup-soldr",
             "actions/cache",
             "actions/cache/save",
@@ -134,17 +136,17 @@ def check_text(path: Path, text: str) -> list[Violation]:
                     path,
                     index + 1,
                     "Swatinem/rust-cache is banned (CACHE-025, zackees/ci.yml#209); "
-                    "use zackees/setup-soldr@v0 and `soldr cargo`",
+                    "use forge-ci/setup-soldr@v0 and `soldr cargo`",
                 )
             )
-        elif action == "zackees/setup-soldr":
+        elif action in {"forge-ci/setup-soldr", "zackees/setup-soldr"}:
             gate = _field(step, "save-cache")
             if gate is not None and not SOLDR_SAVE_GATE.search(gate):
                 violations.append(
                     Violation(
                         path,
                         index + 1,
-                        "zackees/setup-soldr save-cache can save on pull_request; "
+                        f"{action} save-cache can save on pull_request; "
                         "leave it unset or gate it on refs/heads/main",
                     )
                 )
@@ -159,7 +161,7 @@ def check_text(path: Path, text: str) -> list[Violation]:
                     Violation(
                         path,
                         index + 1,
-                        "zackees/setup-soldr save-cache-remote can save on pull_request; "
+                        f"{action} save-cache-remote can save on pull_request; "
                         "leave it unset, use auto/false, or gate it on refs/heads/main",
                     )
                 )

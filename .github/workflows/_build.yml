@@ -90,7 +90,7 @@ jobs:
       # restore-only. Release builds still run fully; the next release may
       # compile cold.
       - name: Set up soldr (toolchain + build cache)
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         env:
           SOLDR_S3_CACHE_ACCESS_KEY: ${{ secrets.SOLDR_S3_CACHE_ACCESS_KEY }}
           SOLDR_S3_CACHE_SECRET_KEY: ${{ secrets.SOLDR_S3_CACHE_SECRET_KEY }}

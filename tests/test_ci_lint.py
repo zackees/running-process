@@ -2,48 +2,24 @@ from __future__ import annotations
 
 from ci import lint as ci_lint
 
-DYLINT_LANES = {"linux-x86", "macos-x86", "windows-x86"}
 
-
-def test_native_x86_preflights_gate_both_workspace_dylints() -> None:
+def test_consolidated_host_lint_job_gates_both_workspace_dylints() -> None:
     workflows = ci_lint.ROOT / ".github" / "workflows"
+    ci_workflow = (workflows / "ci.yml").read_text(encoding="utf-8")
     reusable = (workflows / "ci-preflight.yml").read_text(encoding="utf-8")
-    assert "dylint --all --workspace" in reusable
-    assert "--pattern running-process-platform-boundary" in reusable
-    labels = {
-        "ci-linux.yml": ("linux-x86", "linux-arm"),
-        "ci-macos.yml": ("macos-x86", "macos-arm"),
-        "ci-windows.yml": ("windows-x86", "windows-arm"),
-    }
-    for name, names in labels.items():
+    # Lint never runs in ci-preflight.yml (GATE-016); it runs once in ci.yml:lint.
+    assert "ci.lint" not in reusable
+    assert "\n  dylint:\n" not in reusable
+    assert "\n  lint-gates:\n" not in reusable
+    lint_job = ci_workflow.split("\n  lint:\n", 1)[1].split("\n  linux-quick:\n", 1)[0]
+    assert "needs.ci-mode.outputs.skip_lint != 'true'" in lint_job
+    assert "uses: forge-ci/setup-soldr@v0" in lint_job
+    assert "ci/local_gate.py --lane lint" in lint_job
+    assert 'cargo-dylint-version: "6.2.0"' in lint_job
+    assert 'dylint-link-version: "6.2.0"' in lint_job
+    for name in ("ci-linux.yml", "ci-macos.yml", "ci-windows.yml"):
         source = (workflows / name).read_text(encoding="utf-8")
-        for label in names:
-            job = source.split(f"label: {label}", 1)[1].split("\n\n", 1)[0]
-            assert ("dylint: true" in job) == (label in DYLINT_LANES), (name, label)
-
-
-def test_dylint_job_uses_bash_so_windows_can_run_its_posix_steps() -> None:
-    reusable = (ci_lint.ROOT / ".github" / "workflows" / "ci-preflight.yml").read_text(
-        encoding="utf-8"
-    )
-    job = reusable.split("\n  dylint:\n", 1)[1].split("\n  lint-gates:\n", 1)[0]
-    assert "defaults:\n      run:\n        shell: bash" in job
-    # Managed setup resolves platform-specific binaries, including Windows
-    # .exe suffixes; the repository no longer copies a manual tool cache.
-    assert "uses: zackees/setup-soldr@v0" in job
-    assert 'cargo-dylint-version: "6.2.0"' in job
-    assert 'dylint-link-version: "6.2.0"' in job
-
-
-def test_aggregate_check_fails_when_a_requested_dylint_did_not_pass() -> None:
-    reusable = (ci_lint.ROOT / ".github" / "workflows" / "ci-preflight.yml").read_text(
-        encoding="utf-8"
-    )
-    gate = reusable.split("\n  lint-gates:\n", 1)[1]
-    assert "if: ${{ always() }}" in gate
-    assert "needs: [preflight, dylint]" in gate
-    assert '[ "$PREFLIGHT" = success ] || exit 1' in gate
-    assert '[ "$DYLINT" = success ] || exit 1' in gate
+        assert "dylint:" not in source, name
 
 
 def test_default_pr_path_does_not_run_macos_or_windows_dylint() -> None:
@@ -66,11 +42,11 @@ def test_local_lint_runs_both_dylint_libraries_in_ci_order() -> None:
     assert first[:2] == prefix
     assert second[:2] == prefix
     assert "--all" in second
-    reusable = (ci_lint.ROOT / ".github" / "workflows" / "ci-preflight.yml").read_text(
+    ci_workflow = (ci_lint.ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     )
-    assert dylint_gate.NIGHTLY in reusable
-    assert f'cargo-dylint-version: "{dylint_gate.DYLINT_VERSION}"' in reusable
+    assert dylint_gate.NIGHTLY in ci_workflow
+    assert f'cargo-dylint-version: "{dylint_gate.DYLINT_VERSION}"' in ci_workflow
 
 
 def test_dylint_gate_skips_without_toolchain_and_fails_when_required(monkeypatch, capsys) -> None:
@@ -126,7 +102,7 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
         lambda cmd: commands.append(list(cmd)) or 0,
     )
 
-    result = ci_lint.main()
+    result = ci_lint.main([])
 
     python = str(ci_lint.ROOT / ".venv" / "Scripts" / "python.exe")
     timeout = str(ci_lint.DEFAULT_COMMAND_TIMEOUT_SECONDS)

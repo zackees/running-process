@@ -1,25 +1,32 @@
 # Run from a clean committed tree with ci-lint pinned in ci/local_gate.py:
-# uvx --from git+https://github.com/zackees/ci.yml@86b63937960d00655f7ef3752ef6f15b6b06f35b ci-lint local-gate run
-# The helper replays the actual Linux quick workflow through published Bosn.
-# No product tests run on the developer host; exact source and executed steps
-# are required before the outer ci-lint command stamps an attestation.
+# uvx --from git+https://github.com/forge-ci/ci.yml@f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7 ci-lint local-gate run
+# Client-side attestation is optional (mode = "shadow", GATE-003): unattested
+# PRs and pushes pass CI mode and run `ci.yml:lint` cleanly on CI, while
+# attested commits with valid `Ci-Attestation:` trailers skip `ci.yml:lint`.
+# All test and perf jobs always run in CI (GATE-019).
+# Lint never runs under bosn; soldr lint only (GATE-016).
 [gate]
 run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py"]
 verify = "ci.yml:ci-mode"
 # cancel-superseded (GEN-022, ci.yml#409) runs only on merge_group and must
 # run first, with no `needs:`.
 verify-exempt = ["cancel-superseded"]
-mode = "enforce"
+mode = "shadow"
 
-[gate.lanes.linux-quick]
-run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py"]
-tools = ["bosn", "docker"]
-# No exclusions until input-reuse evidence proves them safe.
+# Rust lint (`soldr lint rust --check --cross-dylint --lib --bins` on the host, never in bosn).
+[gate.lanes.rust]
+run = ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"]
+tools = ["soldr"]
+
+# Python static checks, Ruff, and repository guards (`ci.lint --no-rust`).
+[gate.lanes.py-static]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "py-static"]
+tools = ["uv"]
 
 [gate.trust]
 mode = "enforce"
-skip = ["ci.yml:linux-quick"]
-covered-by = { "ci.yml:linux-quick" = ["linux-quick"] }
+skip = ["ci.yml:lint"]
+covered-by = { "ci.yml:lint" = ["rust", "py-static"] }
 surfaces = ["ci/**", "lints/**", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
 full-labels = ["ci-full", "ci-integration"]
 audit-rate = 10

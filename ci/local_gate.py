@@ -5,12 +5,21 @@ It never runs product tests on the developer host and never stamps a commit.
 Only a clean native Linux x64 run with every required step completed can pass.
 The existing quick dispatch runs before PR attestation verification can enforce
 the proof this local execution is about to produce.
+
+Lint never runs under bosn; soldr lint only (GATE-016). The replayed preflight
+holds no lint step or job, and the proof rejects a receipt with any lint step.
+``--lane lint`` is the consolidated host lint lane used by ``ci.yml:lint``:
+Python guards/contracts/Ruff (``ci.lint --no-rust``), ``soldr cargo fmt --all --
+--check``, ``soldr lint rust --check --cross-dylint`` (Clippy + env-literal
+Dylint across all 6 shipped targets), platform-boundary Dylint, and both Dylint
+fixture suites.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import re
 import subprocess
@@ -22,9 +31,29 @@ from typing import TypeAlias
 
 JsonValue: TypeAlias = str | int | float | bool | list["JsonValue"] | dict[str, "JsonValue"] | None
 ROOT = Path(__file__).resolve().parents[1]
-CI_LINT_REF = "86b63937960d00655f7ef3752ef6f15b6b06f35b"
+
+
+def _repo_python(root: Path = ROOT) -> Path:
+    windows_python = root / ".venv" / "Scripts" / "python.exe"
+    posix_python = root / ".venv" / "bin" / "python"
+    if os.name == "nt":
+        if windows_python.is_file():
+            return windows_python
+        if posix_python.is_file():
+            return posix_python
+        return Path(sys.executable)
+    if posix_python.is_file():
+        return posix_python
+    return Path(sys.executable)
+CI_LINT_REF = "f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7"
 WORKFLOW = ".github/workflows/ci.yml"
 SELECTED_JOB = "linux-quick"
+NIGHTLY = "nightly-2026-08-15"
+LINT_FIXTURES = (
+    "lints/running-process-env-literal",
+    "lints/running-process-platform-boundary",
+)
+LINT_STEP_WORDS = frozenset({"lint", "dylint", "clippy", "rustfmt"})
 
 
 @dataclass(frozen=True)
@@ -40,7 +69,6 @@ REQUIRED_JOBS = (
         (
             "cargo build (workspace + all-targets, debug, --features client)",
             "Dev wheel build",
-            "Lint",
             "Record kernel substrate timing",
             "Async semantic capture contract (kernel substrate)",
             "Direct backend identity contract",
@@ -53,15 +81,6 @@ REQUIRED_JOBS = (
             "Broker Hello perf guard",
         ),
     ),
-    RequiredJob(
-        "dylint",
-        (
-            "Dylint negative fixture",
-            "Dylint platform-boundary fixture",
-            "Dylint workspace gate",
-        ),
-    ),
-    RequiredJob("lint-gates", ("Require preflight and requested Dylint to have passed",)),
 )
 
 
@@ -171,6 +190,11 @@ def _jobs_error(jobs: tuple[Job, ...]) -> str | None:
     expected_ids = {job.job_id for job in REQUIRED_JOBS}
     if len(jobs) != len(expected_ids) or {job.job_id for job in jobs} != expected_ids:
         return "missing, duplicate or unexpected Bosn jobs"
+    for job in jobs:
+        for section in job.sections:
+            words = set(re.split(r"[^a-z0-9]+", section.name.lower()))
+            if words & LINT_STEP_WORDS and section.conclusion != "skipped":
+                return f"Bosn executed a lint step in {job.job_id}; lint runs on the host"
     for required in REQUIRED_JOBS:
         job = next(job for job in jobs if job.job_id == required.job_id)
         if job.status != "completed" or job.conclusion != "success":
@@ -274,11 +298,117 @@ def command() -> list[str]:
     ]
 
 
+def py_static_commands() -> list[tuple[list[str], Path]]:
+    """Python static checks, Ruff, and repository guards without Rust."""
+    return [([str(_repo_python()), "-m", "ci.lint", "--no-rust"], ROOT)]
+
+
+def lint_commands() -> list[tuple[list[str], Path]]:
+    """The consolidated host lint lane (fast static checks first, then soldr lint)."""
+    fixtures = [
+        (["soldr", "cargo", f"+{NIGHTLY}", "test", "--locked"], ROOT / crate)
+        for crate in LINT_FIXTURES
+    ]
+    return [
+        *py_static_commands(),
+        (["soldr", "cargo", "fmt", "--all", "--", "--check"], ROOT),
+        (
+            ["soldr", "cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+            ROOT,
+        ),
+        (["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"], ROOT),
+        (
+            [
+                "soldr",
+                "dylint",
+                "--all",
+                "--path",
+                "lints",
+                "--pattern",
+                "running-process-platform-boundary",
+                "--workspace",
+            ],
+            ROOT,
+        ),
+        *fixtures,
+    ]
+
+
+def lint_env() -> dict[str, str]:
+    """Base environment for the host lint lane (no global nightly override)."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "SOLDR_DYLINT_TOOLCHAIN"
+    }
+    env["SOLDR_DYLINT_DRIVER_FALLBACK"] = "off"
+    # The lint crates select dylint-link through cfg(all()) (soldr#3483).
+    env["SOLDR_LINKER"] = "default"
+    env["RUNNING_PROCESS_REQUIRE_DYLINT"] = "1"
+    env.setdefault("RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS", "")
+    return env
+
+
+def run_lint_lane(commands: list[tuple[list[str], Path]] | None = None) -> int:
+    in_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    try:
+        head = (
+            run_captured(["git", "rev-parse", "HEAD"]).output.strip()
+            if in_github_actions
+            else _head()
+        )
+    except ValueError as error:
+        print(f"local gate: {error}")
+        return 1
+    env = lint_env()
+    for argv, cwd in (lint_commands() if commands is None else commands):
+        print(f"local gate lint: {' '.join(argv)}", flush=True)
+        lane_env = env
+        if argv[:2] == ["soldr", "dylint"]:
+            # Standalone `soldr dylint` needs the pinned nightly explicitly;
+            # setting it globally would move stable Clippy calls (e.g. inside
+            # contract checks or `soldr lint`) onto nightly.
+            lane_env = {**env, "SOLDR_DYLINT_TOOLCHAIN": NIGHTLY}
+        if cwd != ROOT:
+            # Linked fixtures get their own target dir, as in CI.
+            lane_env = {
+                **env,
+                "CARGO_BIN": "cargo",
+                "CARGO_TARGET_DIR": str(ROOT / "target" / "dylint-fixtures"),
+            }
+        if subprocess.run(argv, cwd=cwd, env=lane_env, check=False).returncode:
+            print(f"local gate: lint failed: {' '.join(argv)}")
+            return 1
+    if not in_github_actions:
+        try:
+            if _head() != head:
+                raise ValueError("source changed while the lint lane ran")
+        except ValueError as error:
+            print(f"local gate: {error}")
+            return 1
+    print("local gate: host lint (soldr lint) passed")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lane", choices=("linux-quick",), default="linux-quick")
+    parser.add_argument(
+        "--lane",
+        choices=("linux-quick", "lint", "py-static"),
+        default="linux-quick",
+    )
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args(argv)
+    if args.lane == "lint":
+        if args.list:
+            print("\n".join(" ".join(argv) for argv, _ in lint_commands()))
+            return 0
+        return run_lint_lane()
+    if args.lane == "py-static":
+        if args.list:
+            print("\n".join(" ".join(argv) for argv, _ in py_static_commands()))
+            return 0
+        return run_lint_lane(py_static_commands())
     if args.list:
         print(" ".join(command()))
         return 0

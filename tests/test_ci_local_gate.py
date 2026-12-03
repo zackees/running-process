@@ -177,6 +177,36 @@ class LocalGateProofTests(unittest.TestCase):
         self.assertEqual(2, run.call_count)
         run.assert_called_with([local_gate.sys.executable, "-m", "ci.async_compliance_guard"])
 
+    def test_lint_step_in_bosn_receipt_is_rejected(self) -> None:
+        tree = local_gate.document(self.document["tree"])
+        group = local_gate.document(local_gate.values(tree["groups"])[0])
+        preflight = next(
+            local_gate.document(job)
+            for job in local_gate.values(group["jobs"])
+            if local_gate.document(job)["job_id"] == "preflight"
+        )
+        sections = local_gate.values(preflight["sections"])
+        sections.append(
+            {
+                "name": "Lint",
+                "stage": "Main",
+                "status": "completed",
+                "conclusion": "success",
+            }
+        )
+        self.assertIsNotNone(self.error())
+
+    def test_lint_lane_lists_soldr_lint_and_no_rust_python_checks(self) -> None:
+        commands = [argv for argv, _ in local_gate.lint_commands()]
+        self.assertIn(
+            ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"],
+            commands,
+        )
+        self.assertIn(["soldr", "cargo", "fmt", "--all", "--", "--check"], commands)
+        self.assertTrue(
+            any(argv[-3:] == ["-m", "ci.lint", "--no-rust"] for argv in commands)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@
 # declarations can drift apart.
 schema  = 3
 profile = "rust-pypi-app"
-linter  = "zackees/ci.yml@86b63937960d00655f7ef3752ef6f15b6b06f35b"
+linter  = "forge-ci/ci.yml@f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7"
 
 # ── Platforms ────────────────────────────────────────────────────────────────
 # Cross-compiled from Linux, executed on its own runner. The `group` drives the
@@ -168,11 +168,11 @@ cache  = "machine"
 # on. A workflow file that exists but is not declared here is GEN-008.
 [allow]
 workflows         = { "ci.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-preflight.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-preflight-rust.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "_build.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-linux.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-macos.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-windows.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-all-features.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-output-shutdown.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "cache-budget.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "coverage.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "auto-release.yml" = ["push:tag", "workflow_dispatch"] }
-actions           = ["actions/checkout", "actions/upload-artifact", "actions/download-artifact", "zackees/setup-soldr", "astral-sh/setup-uv"]
+actions           = ["actions/checkout", "actions/upload-artifact", "actions/download-artifact", "forge-ci/setup-soldr", "astral-sh/setup-uv"]
 tools             = ["soldr", "uv", "python3", "yq", "git"]
 secrets           = []
 setup-uv          = { require = { save-cache = "plan" } }
-# This repository calls `zackees/setup-soldr` directly from its workflows and
+# This repository calls `forge-ci/setup-soldr` directly from its workflows and
 # has no composite wrapper under `.github/actions/`, so there is no
 # `only-in` directory to name. The key is required by schema 3, so the
 # empty string is the honest value: it asserts "no wrapper anywhere"
