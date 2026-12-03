@@ -331,15 +331,16 @@ def lint_commands() -> list[tuple[list[str], Path]]:
 
 
 def lint_env() -> dict[str, str]:
-    """Environment for the host lint lane (matches ci/dylint_gate.py)."""
+    """Base environment for the host lint lane (no global nightly override)."""
     env = {
-        **os.environ,
-        "SOLDR_DYLINT_TOOLCHAIN": NIGHTLY,
-        "SOLDR_DYLINT_DRIVER_FALLBACK": "off",
-        # The lint crates select dylint-link through cfg(all()) (soldr#3483).
-        "SOLDR_LINKER": "default",
-        "RUNNING_PROCESS_REQUIRE_DYLINT": "1",
+        k: v
+        for k, v in os.environ.items()
+        if k != "SOLDR_DYLINT_TOOLCHAIN"
     }
+    env["SOLDR_DYLINT_DRIVER_FALLBACK"] = "off"
+    # The lint crates select dylint-link through cfg(all()) (soldr#3483).
+    env["SOLDR_LINKER"] = "default"
+    env["RUNNING_PROCESS_REQUIRE_DYLINT"] = "1"
     env.setdefault("RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS", "")
     return env
 
@@ -354,11 +355,11 @@ def run_lint_lane(commands: list[tuple[list[str], Path]] | None = None) -> int:
     for argv, cwd in (lint_commands() if commands is None else commands):
         print(f"local gate lint: {' '.join(argv)}", flush=True)
         lane_env = env
-        if argv[:2] == ["soldr", "lint"]:
-            # soldr lint takes the Dylint nightly from the lint crates' own
-            # rust-toolchain; an inherited SOLDR_DYLINT_TOOLCHAIN would also
-            # move its Clippy step onto that nightly.
-            lane_env = {k: v for k, v in env.items() if k != "SOLDR_DYLINT_TOOLCHAIN"}
+        if argv[:2] == ["soldr", "dylint"]:
+            # Standalone `soldr dylint` needs the pinned nightly explicitly;
+            # setting it globally would move stable Clippy calls (e.g. inside
+            # contract checks or `soldr lint`) onto nightly.
+            lane_env = {**env, "SOLDR_DYLINT_TOOLCHAIN": NIGHTLY}
         if cwd != ROOT:
             # Linked fixtures get their own target dir, as in CI.
             lane_env = {
