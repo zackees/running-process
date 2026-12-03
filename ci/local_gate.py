@@ -29,10 +29,22 @@ from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import TypeAlias
 
-from ci.dev_build import repo_python
-
 JsonValue: TypeAlias = str | int | float | bool | list["JsonValue"] | dict[str, "JsonValue"] | None
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _repo_python(root: Path = ROOT) -> Path:
+    windows_python = root / ".venv" / "Scripts" / "python.exe"
+    posix_python = root / ".venv" / "bin" / "python"
+    if os.name == "nt":
+        if windows_python.is_file():
+            return windows_python
+        if posix_python.is_file():
+            return posix_python
+        return Path(sys.executable)
+    if posix_python.is_file():
+        return posix_python
+    return Path(sys.executable)
 CI_LINT_REF = "f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7"
 WORKFLOW = ".github/workflows/ci.yml"
 SELECTED_JOB = "linux-quick"
@@ -288,7 +300,7 @@ def command() -> list[str]:
 
 def py_static_commands() -> list[tuple[list[str], Path]]:
     """Python static checks, Ruff, and repository guards without Rust."""
-    return [([str(repo_python()), "-m", "ci.lint", "--no-rust"], ROOT)]
+    return [([str(_repo_python()), "-m", "ci.lint", "--no-rust"], ROOT)]
 
 
 def lint_commands() -> list[tuple[list[str], Path]]:
