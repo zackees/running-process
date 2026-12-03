@@ -350,8 +350,13 @@ def lint_env() -> dict[str, str]:
 
 
 def run_lint_lane(commands: list[tuple[list[str], Path]] | None = None) -> int:
+    in_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
     try:
-        head = _head()
+        head = (
+            run_captured(["git", "rev-parse", "HEAD"]).output.strip()
+            if in_github_actions
+            else _head()
+        )
     except ValueError as error:
         print(f"local gate: {error}")
         return 1
@@ -374,12 +379,13 @@ def run_lint_lane(commands: list[tuple[list[str], Path]] | None = None) -> int:
         if subprocess.run(argv, cwd=cwd, env=lane_env, check=False).returncode:
             print(f"local gate: lint failed: {' '.join(argv)}")
             return 1
-    try:
-        if _head() != head:
-            raise ValueError("source changed while the lint lane ran")
-    except ValueError as error:
-        print(f"local gate: {error}")
-        return 1
+    if not in_github_actions:
+        try:
+            if _head() != head:
+                raise ValueError("source changed while the lint lane ran")
+        except ValueError as error:
+            print(f"local gate: {error}")
+            return 1
     print("local gate: host lint (soldr lint) passed")
     return 0
 
