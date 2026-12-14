@@ -104,8 +104,9 @@ jobs:
           # Inside a manylinux container (glibc 2.28) soldr's managed clang,
           # which it otherwise drives the link through, needs glibc >= 2.34 and
           # every build script fails to link. `ld` makes soldr link with the
-          # container's own toolchain; elsewhere take setup-soldr's default.
-          linker: ${{ inputs.container != '' && 'ld' || '' }}
+          # container's own toolchain. Release wheels on Windows need MSVC
+          # link.exe for /PDBSTRIPPED. rust-lld leaves pdbcopy no input.
+          linker: ${{ inputs.container != '' && 'ld' || (runner.os == 'Windows' && inputs.build-mode == 'release' && 'platform-default') || '' }}
 
       - name: Sync
         run: uv sync --frozen --group dev --no-install-project --python 3.11 -v
