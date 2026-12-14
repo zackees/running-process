@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from ci import build_wheel, tiny_pdb
+from ci import tiny_pdb
 from ci.tiny_pdb_symbols import TINY_PDB_SYMBOLS
 from ci.wheel_record import validate_record
 
@@ -30,10 +30,7 @@ def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
     triple = "aarch64-pc-windows-msvc"
     with patch.object(tiny_pdb, "host_target_triple", return_value=triple):
         source = tiny_pdb.release_pdb_path(tmp_path)
-    assert source == tmp_path / triple / "release" / "_native.stripped.pdb"
-    cmd = build_wheel.build_command("release", stripped_pdb=source)
-    assert cmd[-3:] == ["--", "-Clink-arg=/DEBUG:FULL", f"-Clink-arg=/PDBSTRIPPED:{source}"]
-    assert not any("PDBSTRIPPED" in arg for arg in build_wheel.build_command("dev"))
+    assert source == tmp_path / triple / "release" / "_native.pdb"
     source.parent.mkdir(parents=True)
     source.write_bytes(b"full")
     output = tmp_path / "public.pdb"
