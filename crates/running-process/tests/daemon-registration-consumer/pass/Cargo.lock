@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "running-process"
-version = "4.10.21"
+version = "4.10.22"
 dependencies = [
  "libc",
  "prost",
@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "running-process-platform-internal"
-version = "4.10.21"
+version = "4.10.22"
 dependencies = [
  "dirs",
  "libc",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "running-process-protocol"
-version = "4.10.21"
+version = "4.10.22"
 dependencies = [
  "prost",
  "thiserror",
