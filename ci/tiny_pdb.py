@@ -15,15 +15,16 @@ from ci.wheel_record import record_entry, render_record
 _GLOBAL_RELEASE_RUSTFLAGS = (
     "-C force-frame-pointers=yes",
     "-C force-unwind-tables=yes",
+    "-C debuginfo=0",
 )
 
 
 def apply_tiny_pdb_env(env: dict[str, str]) -> dict[str, str]:
     rendered = " ".join(_GLOBAL_RELEASE_RUSTFLAGS)
-    # Cargo's release profile retains line tables in our crates only.
-    # Overriding that profile disables the wheel's Windows debug database.
-    if platform.system() != "Windows":
-        rendered += " -C debuginfo=0"
+    if platform.system() == "Windows":
+        # Ask the linker for public symbols without compiling private line
+        # tables. /DEBUG changes the default optimizations, so retain them.
+        rendered += " -C link-arg=/DEBUG:FULL -C link-arg=/OPT:REF,ICF"
     current = env.get("RUSTFLAGS", "").strip()
     updated = env.copy()
     updated["RUSTFLAGS"] = f"{current} {rendered}".strip() if current else rendered

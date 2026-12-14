@@ -20,10 +20,12 @@ def test_apply_tiny_pdb_env_appends_required_rustflags() -> None:
     assert "-C debuginfo=0" in env["RUSTFLAGS"]
 
 
-def test_windows_preserves_the_workspace_release_debug_profile() -> None:
+def test_windows_links_public_symbols_without_compiler_line_tables() -> None:
     with patch("ci.tiny_pdb.platform.system", return_value="Windows"):
         env = tiny_pdb.apply_tiny_pdb_env({})
-    assert "debuginfo=0" not in env["RUSTFLAGS"]
+    assert "debuginfo=0" in env["RUSTFLAGS"]
+    assert "link-arg=/DEBUG:FULL" in env["RUSTFLAGS"]
+    assert "link-arg=/OPT:REF,ICF" in env["RUSTFLAGS"]
 
 
 def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
