@@ -141,15 +141,22 @@ where
             .recv()
             .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
     };
-    let result = if Handle::try_current().is_ok_and(|current| current.id() == actor.handle().id()) {
-        tokio::task::block_in_place(receive)
-    } else {
-        receive()
-    };
+    let result = block_if_actor(receive);
     if result.is_err() {
         task.abort();
     }
     result
+}
+
+/// Let another worker serve the request when a sync caller runs on the actor
+/// runtime itself. Callers on other runtimes can park directly.
+pub(crate) fn block_if_actor<T>(receive: impl FnOnce() -> T) -> T {
+    if let (Ok(current), Some(actor)) = (Handle::try_current(), current_for(std::process::id())) {
+        if current.id() == actor.handle().id() {
+            return tokio::task::block_in_place(receive);
+        }
+    }
+    receive()
 }
 
 #[cfg(test)]

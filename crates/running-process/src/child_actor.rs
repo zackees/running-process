@@ -29,10 +29,10 @@
 
 use std::io;
 use std::mem::ManuallyDrop;
-use std::sync::{mpsc::RecvTimeoutError, Arc};
+use std::sync::{mpsc as sync_mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio::time::Instant as TokioInstant;
 
 use crate::{
@@ -58,9 +58,9 @@ pub(crate) enum KillOutcome {
 
 enum ChildCommand {
     /// One non-blocking exit check.
-    TryWait(oneshot::Sender<io::Result<Option<i32>>>),
+    TryWait(sync_mpsc::SyncSender<io::Result<Option<i32>>>),
     /// Hard-kill the child, or its whole group when it leads one.
-    Kill(oneshot::Sender<io::Result<KillOutcome>>),
+    Kill(sync_mpsc::SyncSender<io::Result<KillOutcome>>),
 }
 
 /// A cheap, cloneable handle to a running child actor: the command sender and
@@ -103,29 +103,28 @@ impl ChildHandle {
 
     fn request<T: Send + 'static>(
         &self,
-        command: impl FnOnce(oneshot::Sender<io::Result<T>>) -> ChildCommand,
+        command: impl FnOnce(sync_mpsc::SyncSender<io::Result<T>>) -> ChildCommand,
         deadline: Option<Instant>,
     ) -> io::Result<T> {
         if self.owner != std::process::id() {
             return Err(actor_gone());
         }
-        let (reply, answer) = oneshot::channel();
+        let (reply, answer) = sync_mpsc::sync_channel(1);
         self.commands
             .send(command(reply))
             .map_err(|_| actor_gone())?;
-        let result = match deadline {
-            Some(deadline) => {
-                actor_runtime::block_on_until(answer, deadline).map_err(|error| match error {
-                    RecvTimeoutError::Timeout => io::Error::new(
+        actor_runtime::block_if_actor(|| match deadline {
+            Some(deadline) => answer
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .map_err(|error| match error {
+                    sync_mpsc::RecvTimeoutError::Timeout => io::Error::new(
                         io::ErrorKind::TimedOut,
                         "the child's lifecycle actor did not reply before the deadline",
                     ),
-                    RecvTimeoutError::Disconnected => actor_gone(),
-                })?
-            }
-            None => actor_runtime::block_on_anywhere(answer),
-        };
-        result.map_err(|_| actor_gone())?
+                    sync_mpsc::RecvTimeoutError::Disconnected => actor_gone(),
+                })?,
+            None => answer.recv().map_err(|_| actor_gone())?,
+        })
     }
 }
 
