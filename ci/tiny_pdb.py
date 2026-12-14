@@ -22,15 +22,10 @@ def apply_tiny_pdb_env(env: dict[str, str]) -> dict[str, str]:
     rendered = " ".join(_GLOBAL_RELEASE_RUSTFLAGS)
     # Cargo's release profile retains line tables in our crates only.
     # Overriding that profile disables the wheel's Windows debug database.
+    if platform.system() != "Windows":
+        rendered += " -C debuginfo=0"
     current = env.get("RUSTFLAGS", "").strip()
     updated = env.copy()
-    if platform.system() == "Windows":
-        # Keep the release PDB within its existing size budget. A single
-        # link-time codegen unit coalesces duplicate cross-crate contributions.
-        updated["CARGO_PROFILE_RELEASE_LTO"] = "fat"
-        updated["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "1"
-    else:
-        rendered += " -C debuginfo=0"
     updated["RUSTFLAGS"] = f"{current} {rendered}".strip() if current else rendered
     return updated
 
