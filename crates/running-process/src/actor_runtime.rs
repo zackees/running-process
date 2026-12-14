@@ -13,6 +13,7 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::{mpsc, Mutex};
+use std::time::Instant;
 
 use tokio::runtime::{Builder, Handle, Runtime};
 
@@ -102,23 +103,53 @@ where
     F::Output: Send + 'static,
 {
     let actor = runtime();
-    let Ok(current) = Handle::try_current() else {
+    if Handle::try_current().is_err() {
         return actor.block_on(future);
-    };
+    }
+    receive_on_actor(future, None).expect("actor runtime dropped a sync adapter task")
+}
+
+/// Use the calling thread's clock so a deadline does not require a worker
+/// on the actor runtime to be scheduled, even to start the timer.
+pub(crate) fn block_on_until<F>(
+    future: F,
+    deadline: Instant,
+) -> Result<F::Output, mpsc::RecvTimeoutError>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    receive_on_actor(future, Some(deadline))
+}
+
+fn receive_on_actor<F>(
+    future: F,
+    deadline: Option<Instant>,
+) -> Result<F::Output, mpsc::RecvTimeoutError>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let actor = runtime();
     let (reply_tx, reply_rx) = mpsc::sync_channel(1);
-    actor.spawn(async move {
+    let task = actor.spawn(async move {
         let _ = reply_tx.send(future.await);
     });
-    let receive = move || {
-        reply_rx
+    let receive = move || match deadline {
+        Some(deadline) => reply_rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+        None => reply_rx
             .recv()
-            .expect("actor runtime dropped a sync adapter task")
+            .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
     };
-    if current.id() == actor.handle().id() {
+    let result = if Handle::try_current().is_ok_and(|current| current.id() == actor.handle().id()) {
         tokio::task::block_in_place(receive)
     } else {
         receive()
+    };
+    if result.is_err() {
+        task.abort();
     }
+    result
 }
 
 #[cfg(test)]

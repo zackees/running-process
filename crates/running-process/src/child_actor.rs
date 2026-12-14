@@ -25,13 +25,12 @@
 //!
 //! The actor never blocks: `try_wait` and the kill signal are non-blocking on
 //! every host. Synchronous callers reach it through
-//! [`actor_runtime::block_on_anywhere`], which is safe from any thread and
-//! from inside any Tokio runtime.
+//! [`actor_runtime`], with timed requests bounded on the calling thread.
 
 use std::io;
 use std::mem::ManuallyDrop;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{mpsc::RecvTimeoutError, Arc};
+use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant as TokioInstant;
@@ -93,18 +92,19 @@ impl ChildHandle {
     }
 
     /// Non-blocking exit check served by the actor.
-    pub(crate) fn try_wait(&self) -> io::Result<Option<i32>> {
-        self.request(ChildCommand::TryWait)
+    pub(crate) fn try_wait(&self, deadline: Option<Instant>) -> io::Result<Option<i32>> {
+        self.request(ChildCommand::TryWait, deadline)
     }
 
     /// Signal the child (or its group) unless it already exited.
-    pub(crate) fn kill(&self) -> io::Result<KillOutcome> {
-        self.request(ChildCommand::Kill)
+    pub(crate) fn kill(&self, deadline: Instant) -> io::Result<KillOutcome> {
+        self.request(ChildCommand::Kill, Some(deadline))
     }
 
     fn request<T: Send + 'static>(
         &self,
         command: impl FnOnce(oneshot::Sender<io::Result<T>>) -> ChildCommand,
+        deadline: Option<Instant>,
     ) -> io::Result<T> {
         if self.owner != std::process::id() {
             return Err(actor_gone());
@@ -113,9 +113,19 @@ impl ChildHandle {
         self.commands
             .send(command(reply))
             .map_err(|_| actor_gone())?;
-        actor_runtime::block_on_anywhere(answer)
-            .map_err(|_| actor_gone())
-            .and_then(|result| result)
+        let result = match deadline {
+            Some(deadline) => {
+                actor_runtime::block_on_until(answer, deadline).map_err(|error| match error {
+                    RecvTimeoutError::Timeout => io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "the child's lifecycle actor did not reply before the deadline",
+                    ),
+                    RecvTimeoutError::Disconnected => actor_gone(),
+                })?
+            }
+            None => actor_runtime::block_on_anywhere(answer),
+        };
+        result.map_err(|_| actor_gone())?
     }
 }
 
@@ -293,6 +303,96 @@ mod tests {
 
     use super::{ChildCommand, ChildHandle};
 
+    use std::sync::mpsc as sync_mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use crate::{NativeProcess, ProcessConfig, ProcessError, ReadStatus, StreamKind};
+
+    fn stalled_actor(capture: bool) -> (NativeProcess, mpsc::UnboundedReceiver<ChildCommand>) {
+        let (commands, inbox) = mpsc::unbounded_channel();
+        let process = NativeProcess::new(ProcessConfig {
+            capture,
+            command: crate::CommandSpec::Argv(vec!["unused".into()]),
+            cwd: None,
+            env: None,
+            stderr_mode: crate::StderrMode::Pipe,
+            creationflags: None,
+            create_process_group: false,
+            stdin_mode: crate::StdinMode::Null,
+            nice: None,
+            address_space_limit_bytes: None,
+        });
+        assert!(process
+            .child
+            .set(ChildHandle {
+                commands: ManuallyDrop::new(commands),
+                pid: 4242,
+                owner: std::process::id(),
+            })
+            .is_ok());
+        (process, inbox)
+    }
+
+    #[test]
+    fn stalled_actor_timed_wait_returns_timeout() {
+        let (process, inbox) = stalled_actor(false);
+        let (send, receive) = sync_mpsc::channel();
+        let waiter = thread::spawn(move || {
+            let started = Instant::now();
+            let result = process.wait(Some(Duration::from_millis(100)));
+            send.send((result, started.elapsed())).unwrap();
+        });
+        let result = receive.recv_timeout(Duration::from_millis(500));
+        drop(inbox);
+        waiter.join().unwrap();
+        let (result, elapsed) = result.expect("wait exceeded 500 ms while the actor was stalled");
+        assert!(matches!(result, Err(ProcessError::Timeout)), "{result:?}");
+        assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");
+    }
+
+    #[test]
+    fn stalled_actor_kill_returns_timeout() {
+        let (process, inbox) = stalled_actor(false);
+        let (send, receive) = sync_mpsc::channel();
+        let killer = thread::spawn(move || send.send(process.kill()).unwrap());
+        let result = receive.recv_timeout(Duration::from_secs(3));
+        drop(inbox);
+        killer.join().unwrap();
+        let result =
+            result.expect("kill exceeded its 2-second deadline while the actor was stalled");
+        assert!(matches!(result, Err(ProcessError::Timeout)), "{result:?}");
+    }
+
+    #[test]
+    fn stalled_actor_does_not_block_raw_drain_or_timed_reads() {
+        let (process, _inbox) = stalled_actor(true);
+        crate::append_raw(&process.shared, StreamKind::Stdout, b"raw\r\n");
+        assert_eq!(process.drain_stream_raw(StreamKind::Stdout), b"raw\r\n");
+        assert!(process.drain_stream_raw(StreamKind::Stdout).is_empty());
+        let timeout = Some(Duration::from_millis(100));
+        let started = Instant::now();
+        assert!(matches!(
+            process.read_stream(StreamKind::Stdout, timeout),
+            ReadStatus::Timeout
+        ));
+        assert!(matches!(
+            process.read_combined(timeout),
+            ReadStatus::Timeout
+        ));
+        assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
+    #[test]
+    fn stalled_actor_timed_wait_includes_capture_drain_after_exit() {
+        let (process, _inbox) = stalled_actor(true);
+        process.set_returncode(0);
+        let started = Instant::now();
+        let result = process.wait(Some(Duration::from_millis(100)));
+        assert!(matches!(result, Err(ProcessError::Timeout)), "{result:?}");
+        assert!(started.elapsed() < Duration::from_millis(500));
+    }
+
     /// A handle as a forked copy sees it: same channel, but owned by another
     /// process image than the current one.
     fn forked_copy() -> (ChildHandle, mpsc::UnboundedReceiver<ChildCommand>) {
@@ -309,9 +409,11 @@ mod tests {
     fn a_forked_copy_fails_fast_instead_of_waiting_for_a_runtime_it_lacks() {
         let (handle, mut inbox) = forked_copy();
         assert_eq!(handle.pid(), 4242, "the cached pid needs no actor");
-        let error = handle.try_wait().expect_err("no actor serves this image");
+        let error = handle
+            .try_wait(None)
+            .expect_err("no actor serves this image");
         assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
-        assert!(handle.kill().is_err());
+        assert!(handle.kill(Instant::now()).is_err());
         assert!(
             matches!(inbox.try_recv(), Err(TryRecvError::Empty)),
             "a request must not even be queued for the foreign actor"
