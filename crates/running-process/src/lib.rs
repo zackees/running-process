@@ -801,97 +801,63 @@ impl NativeProcess {
         };
         // The actor publishes the exit (returncode, watch, lifecycle event)
         // when this is the check that finds it.
-        child.try_wait().map_err(ProcessError::Io)
+        child.try_wait(None).map_err(ProcessError::Io)
     }
 
     // Preserve a stable Rust frame here in release user dumps.
     #[inline(never)]
     /// Wait for the child to exit.
     ///
-    /// When `timeout` is `Some`, returns [`ProcessError::Timeout`] if the
-    /// child does not exit before the duration elapses.
+    /// When `timeout` is `Some`, one deadline covers exit observation and
+    /// capture completion. Returns [`ProcessError::Timeout`] if that deadline
+    /// elapses first. A subsequent wait can still observe the exit and output.
     pub fn wait(&self, timeout: Option<Duration>) -> Result<i32, ProcessError> {
         public_symbols::rp_native_process_wait_public(self, timeout)
     }
 
     fn wait_impl(&self, timeout: Option<Duration>) -> Result<i32, ProcessError> {
         crate::rp_rust_debug_scope!("running_process::NativeProcess::wait");
-        if self.child.get().is_none() {
+        let started = Instant::now();
+        let deadline = timeout.and_then(|limit| started.checked_add(limit));
+        let Some(child) = self.child.get() else {
             return self.returncode().ok_or(ProcessError::NotRunning);
-        }
-        // Fast path: already exited.
-        if let Some(code) = self.returncode() {
-            self.finish_capture_drain();
-            return Ok(code);
-        }
-        // A short timed wait must not depend on the child actor's tick. That
-        // task runs on the runtime's timer, whose granularity is coarse on some
-        // hosts (about 15 ms on Windows), so a child that has already exited can
-        // stay unobserved for longer than a caller's grace period -- which made
-        // `stream_iter` emit a second terminal event when its 10 ms grace lapsed
-        // right after EOF. For the first stretch of a timed wait, check the
-        // child directly on the calling thread, where a sleep is precise.
-        let mut timeout = timeout;
-        if let Some(limit) = timeout {
-            let fine = limit.min(SHORT_WAIT_DIRECT_POLL);
-            let deadline = Instant::now() + fine;
-            loop {
-                // A failed check is treated as "still running": the lifecycle
-                // tick, or the timeout below, decides what happens next.
-                if let Some(child) = self.child.get() {
-                    let _ = child.try_wait();
+        };
+        // For short waits, ask the actor to check immediately instead of
+        // depending on its lifecycle timer (about 15 ms on Windows).
+        let mut code = self.returncode();
+        if let Some(deadline) = deadline {
+            let fine_deadline = deadline.min(started + SHORT_WAIT_DIRECT_POLL);
+            while code.is_none() && Instant::now() < fine_deadline {
+                // The lifecycle tick can still publish the exit after a failed check.
+                let _ = child.try_wait(Some(fine_deadline));
+                code = self.returncode();
+                if code.is_none() {
+                    let remaining = fine_deadline.saturating_duration_since(Instant::now());
+                    thread::sleep(remaining.min(Duration::from_millis(1)));
                 }
-                if let Some(code) = self.returncode() {
-                    self.finish_capture_drain();
-                    return Ok(code);
-                }
-                let now = Instant::now();
-                if now >= deadline {
-                    break;
-                }
-                thread::sleep((deadline - now).min(Duration::from_millis(1)));
             }
-            if let Some(code) = self.returncode() {
-                self.finish_capture_drain();
-                return Ok(code);
-            }
-            let remaining = limit.saturating_sub(fine);
-            if remaining.is_zero() {
+        }
+        let code = match code {
+            Some(code) => code,
+            None => self.await_exit(deadline)?,
+        };
+        let drain_deadline = kill_drain_deadline();
+        if let Some(deadline) = deadline.filter(|deadline| *deadline < drain_deadline) {
+            if self.config.capture && !finalize_capture_completion(&self.shared, deadline, false) {
                 return Err(ProcessError::Timeout);
             }
-            timeout = Some(remaining);
+        } else {
+            self.finish_capture_drain_with_deadline(drain_deadline);
         }
-        // #850: the exit is published by the child actor on the actor
-        // runtime. `block_on_anywhere` is safe from a Tokio worker too, so a
-        // sync caller inside async code keeps working rather than erroring.
-        let mut exit = self.shared.exit_code.subscribe();
-        let outcome = actor_runtime::block_on_anywhere(async move {
-            let exited = async move {
-                exit.wait_for(Option::is_some)
-                    .await
-                    .ok()
-                    .and_then(|code| *code)
-            };
-            match timeout {
-                Some(limit) => tokio::time::timeout(limit, exited).await.ok(),
-                None => Some(exited.await),
-            }
-        });
-        match outcome {
-            None => Err(ProcessError::Timeout),
-            // The sender lives in `self.shared`, so it cannot close while
-            // `self` is borrowed; treat that impossibility as not running.
-            Some(None) => Err(ProcessError::NotRunning),
-            Some(Some(code)) => {
-                self.finish_capture_drain();
-                Ok(code)
-            }
-        }
+        Ok(code)
     }
 
     // Preserve a stable Rust frame here in release user dumps.
     #[inline(never)]
     /// Forcefully terminate the child process.
+    ///
+    /// The kill/drain deadline also bounds the wait for the actor to confirm
+    /// the signal. A queued kill can still be delivered after a timeout.
     pub fn kill(&self) -> Result<(), ProcessError> {
         public_symbols::rp_native_process_kill_public(self)
     }
@@ -902,7 +868,13 @@ impl NativeProcess {
         let child = self.child.get().ok_or(ProcessError::NotRunning)?;
         // The actor checks for an exit first and otherwise signals the child
         // (group-wide when it leads its own group and the host can).
-        let already_reaped = match child.kill().map_err(ProcessError::Io)? {
+        let already_reaped = match child.kill(deadline).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::TimedOut {
+                ProcessError::Timeout
+            } else {
+                ProcessError::Io(error)
+            }
+        })? {
             child_actor::KillOutcome::AlreadyExited(code) => Some(code),
             child_actor::KillOutcome::Signalled => None,
         };
@@ -916,9 +888,11 @@ impl NativeProcess {
         // The actor publishes the exit and the lifecycle `exited` event
         // (Phase 1 of #221: a killed child still produces one); all this has
         // to do is give it the bounded window to observe the reap.
-        if already_reaped.is_none() {
-            self.await_exit_until(deadline);
-        }
+        let reaped = if already_reaped.is_none() {
+            self.await_exit(Some(deadline)).map(|_| ())
+        } else {
+            Ok(())
+        };
         // Synchronize with the per-stream reader threads so that by the time
         // kill() returns, the capture queues have flipped from "blocked on
         // read" to "closed" and downstream pollers (e.g. take_combined_line)
@@ -927,22 +901,30 @@ impl NativeProcess {
         public_symbols::rp_native_process_wait_for_capture_completion_with_deadline_public(
             self, deadline,
         );
-        Ok(())
+        reaped
     }
 
-    /// Wait for the child actor to publish the exit, up to `deadline`. A last
-    /// `try_wait` through the actor covers a lifecycle tick that has already
-    /// stopped (for instance after a terminal `try_wait` error).
-    fn await_exit_until(&self, deadline: Instant) -> Option<i32> {
+    fn await_exit(&self, deadline: Option<Instant>) -> Result<i32, ProcessError> {
+        if let Some(code) = self.returncode() {
+            return Ok(code);
+        }
         let mut exit = self.shared.exit_code.subscribe();
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let published = actor_runtime::block_on_anywhere(async move {
-            tokio::time::timeout(remaining, exit.wait_for(Option::is_some))
+        let exited = async move {
+            exit.wait_for(Option::is_some)
                 .await
                 .ok()
-                .and_then(|seen| seen.ok().and_then(|code| *code))
-        });
-        published.or_else(|| self.child.get()?.try_wait().ok().flatten())
+                .and_then(|code| *code)
+        };
+        let code = match deadline {
+            Some(deadline) => {
+                actor_runtime::block_on_until(exited, deadline).map_err(|error| match error {
+                    std::sync::mpsc::RecvTimeoutError::Timeout => ProcessError::Timeout,
+                    std::sync::mpsc::RecvTimeoutError::Disconnected => ProcessError::NotRunning,
+                })?
+            }
+            None => actor_runtime::block_on_anywhere(exited),
+        };
+        code.ok_or(ProcessError::NotRunning)
     }
 
     /// Terminate the child process.
@@ -1049,7 +1031,8 @@ impl NativeProcess {
     /// [`Self::read_stream`] and [`Self::drain_stream`]. It preserves CRLF/LF
     /// delimiters, unterminated tails, and non-UTF-8 bytes exactly as accepted
     /// from the pipe reader. Calling it after EOF returns an empty vector once
-    /// the stream has been drained.
+    /// the stream has been drained. This reads the local capture queue
+    /// immediately, without waiting for new output, EOF, or an actor reply.
     pub fn drain_stream_raw(&self, stream: StreamKind) -> Vec<u8> {
         if stream == StreamKind::Stderr && self.config.stderr_mode == StderrMode::Stdout {
             return Vec::new();
@@ -1500,7 +1483,7 @@ impl NativeProcess {
         if !self.config.capture {
             return true;
         }
-        finalize_capture_completion(&self.shared, deadline)
+        finalize_capture_completion(&self.shared, deadline, true)
     }
 
     fn wait_for_capture_readers_with_deadline(&self, deadline: Instant) -> bool {
@@ -1565,29 +1548,25 @@ pub(crate) async fn finalize_capture_completion_async(
     }
 }
 
-fn finalize_capture_completion(shared: &SharedState, deadline: Instant) -> bool {
-    let mut guard = shared.queues.lock().expect("queue mutex poisoned");
-    while !(guard.stdout_closed && guard.stderr_closed) {
-        let now = Instant::now();
-        if now >= deadline {
-            guard.stdout_closed = true;
-            guard.stderr_closed = true;
-            shared.condvar.notify_all();
-            return false;
-        }
-        let (next_guard, result) = shared
-            .condvar
-            .wait_timeout(guard, deadline - now)
-            .expect("queue mutex poisoned");
-        guard = next_guard;
-        if result.timed_out() && !(guard.stdout_closed && guard.stderr_closed) {
-            guard.stdout_closed = true;
-            guard.stderr_closed = true;
-            shared.condvar.notify_all();
-            return false;
-        }
+fn finalize_capture_completion(shared: &SharedState, deadline: Instant, force_close: bool) -> bool {
+    let guard = shared.queues.lock().expect("queue mutex poisoned");
+    let (mut guard, _) = shared
+        .condvar
+        .wait_timeout_while(
+            guard,
+            deadline.saturating_duration_since(Instant::now()),
+            |queues| !(queues.stdout_closed && queues.stderr_closed),
+        )
+        .expect("queue mutex poisoned");
+    if guard.stdout_closed && guard.stderr_closed {
+        return true;
     }
-    true
+    if force_close {
+        guard.stdout_closed = true;
+        guard.stderr_closed = true;
+        shared.condvar.notify_all();
+    }
+    false
 }
 
 fn emit_lines(shared: &Arc<SharedState>, stream: StreamKind, lines: Vec<Vec<u8>>) {
