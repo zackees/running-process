@@ -27,7 +27,7 @@ fs = ["dep:dirs"]
 # nor endpoint-name hashing.
 private-dir = []
 independent-spawn = ["ipc", "dep:serde", "dep:serde_json", "dep:tempfile", "dep:getrandom", "dep:prost", "dep:running-process-protocol"]
-ipc = ["private-dir", "dep:interprocess", "dep:dirs", "dep:blake3"]
+ipc = ["private-dir", "dep:widestring", "dep:interprocess", "dep:dirs", "dep:blake3"]
 async-process = ["dep:tokio", "tokio/time", "process-inspection"]
 ipc-async = ["ipc", "async-process", "interprocess/tokio", "tokio/net"]
 session-relay = ["ipc-async"]
@@ -50,7 +50,7 @@ conpty-sidecar = [
 
 [dependencies]
 miniz_oxide = { version = "0.8", optional = true }
-prost = { version = "0.14", optional = true }
+prost = { version = "0.14", optional = true, default-features = false, features = ["std"] }
 running-process-protocol = { version = "=4.10.21", path = "../running-process-protocol", optional = true }
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "process", "rt"], optional = true }
 sysinfo = { version = "0.39", optional = true }
@@ -99,4 +99,4 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 winapi = { version = "0.3", features = ["consoleapi", "errhandlingapi", "fileapi", "handleapi", "ioapiset", "jobapi2", "minwindef", "namedpipeapi", "processenv", "processthreadsapi", "psapi", "securitybaseapi", "shellapi", "stringapiset", "synchapi", "tlhelp32", "winnls", "winbase", "wincon", "wincontypes", "windef", "winerror", "winnt", "winuser"] }
-widestring = "1"
+widestring = { version = "1", optional = true }

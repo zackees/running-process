@@ -97,30 +97,28 @@ pub mod observer;
 #[cfg(feature = "originator-scan")]
 pub mod originator;
 pub mod output_log;
-// The IPC client owns the generated protocol dependency.  Keeping code
-// generation in that optional package means process-only consumers do not
-// compile broker schemas or their build dependencies (#1144).
-#[cfg(feature = "client")]
+// The optional protocol crate owns the pregenerated bindings (#1144).
+#[cfg(feature = "broker-client")]
 /// Prost-generated daemon protocol types used by the client transport.
 pub mod proto {
     /// Generated Rust bindings for the `running_process.daemon.v1` protobuf package.
     pub use running_process_protocol::daemon;
 }
 
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub mod client;
 
 // Phase 0 of #228: v1 broker module — prost-generated wire types from
-// `proto/broker_v1_*.proto`. The broad broker remains a `client` API. The
+// `proto/broker_v1_*.proto`. The broad broker is a `broker-client` API. The
 // narrow identity substrate compiles this module privately so its direct
 // facade can preserve the frozen v1 probe/frame bytes without exposing broker
 // ownership, configuration, or client APIs.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub mod broker;
 // The direct facade imports a deliberately small subset of the legacy
 // namespace while its compatibility re-exports remain available for type
 // identity.  The remaining client-only paths are intentionally dormant here.
-#[cfg(all(feature = "backend-identity", not(feature = "client")))]
+#[cfg(all(feature = "backend-identity", not(feature = "broker-client")))]
 #[allow(dead_code, unused_imports)]
 mod broker;
 
@@ -136,9 +134,9 @@ pub mod backend_identity;
 // #891: content-hash primitive (`blake3_file`) for dev daemon-identity
 // isolation. The direct identity facade needs it internally, but it remains a
 // public client-only utility rather than widening the direct facade.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub mod content_hash;
-#[cfg(all(feature = "backend-identity", not(feature = "client")))]
+#[cfg(all(feature = "backend-identity", not(feature = "broker-client")))]
 mod content_hash;
 
 /// Probe client facade (#633). Gated on the `probe` feature so a build
@@ -245,7 +243,7 @@ pub use async_process::{
 pub use console_detect::{monitor_console_windows, ConsoleWindowInfo};
 pub use containment::{ContainedProcessGroup, ORIGINATOR_ENV_VAR};
 // #891: content-hash primitive for dev daemon-identity isolation.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub use content_hash::{blake3_file, daemon_identity_stamp, daemon_identity_stamp_env};
 pub use observer::{
     CapabilitySupport, CaptureSource, CategoryCapability, DumpResult, EventCategory,

@@ -15,7 +15,7 @@ pub(crate) mod handle;
 pub(crate) mod identity;
 
 pub use self::handle::BackendHandle;
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub use self::handle::{BackendHandleError, Connection};
 pub use self::identity::{DaemonIdentityHashPolicy, DaemonProcess, IdentityError};
 pub use crate::broker::backend_lifecycle::probe::{
@@ -34,7 +34,7 @@ pub use crate::frame_v1::{
     ENVELOPE_VERSION, FRAME_HEADER_BYTES, MAX_FRAME_BYTES, MAX_HELLO_BYTES, PROTOCOL_VERSION,
 };
 
-#[cfg(all(test, feature = "client"))]
+#[cfg(all(test, feature = "broker-client"))]
 mod type_identity_tests {
     use std::any::TypeId;
 

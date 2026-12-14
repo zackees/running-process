@@ -56,7 +56,7 @@ pub fn blake3_file(path: &Path) -> io::Result<Hash> {
 
 /// Longest stamp accepted from the environment. The stamp is spelled into
 /// pipe and pid-file names, which have their own length limits.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 const MAX_STAMP_LEN: usize = 64;
 
 /// Whether an inherited stamp is safe to spell into a pipe or pid-file name.
@@ -64,7 +64,7 @@ const MAX_STAMP_LEN: usize = 64;
 /// Rejects path separators, NUL and anything else outside the characters a
 /// `<version>-<hex>` stamp uses, because a hostile or mangled value would
 /// otherwise reach the filesystem namespace.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 fn is_safe_stamp(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_STAMP_LEN
@@ -74,13 +74,13 @@ fn is_safe_stamp(value: &str) -> bool {
 }
 
 /// First 16 hex characters of `blake3_file(path)`.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 fn file_hex16(path: &Path) -> io::Result<String> {
     Ok(blake3_file(path)?.to_hex()[..16].to_owned())
 }
 
 /// `<version>-<hex16>`.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 fn stamp_from_hex(version: &str, hex16: &str) -> String {
     format!("{version}-{hex16}")
 }
@@ -92,7 +92,7 @@ fn stamp_from_hex(version: &str, hex16: &str) -> String {
 /// scope keeps its bare identity and single-daemon upgrade semantics. In dev
 /// scope a safe inherited value is used verbatim (no re-hash); an unsafe one is
 /// recomputed rather than trusted.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 fn resolve_stamp(
     dev_scope: bool,
     inherited: Option<String>,
@@ -125,7 +125,7 @@ fn resolve_stamp(
 ///
 /// Returns the underlying [`io::Error`] if the executable cannot be located or
 /// hashed.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub fn daemon_identity_stamp(version: &str) -> io::Result<Option<String>> {
     static EXE_HEX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let dev_scope = crate::env_vars::DAEMON_SCOPE
@@ -153,7 +153,7 @@ pub fn daemon_identity_stamp(version: &str) -> io::Result<Option<String>> {
 /// # Errors
 ///
 /// As [`daemon_identity_stamp`].
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub fn daemon_identity_stamp_env(version: &str) -> io::Result<Option<(&'static str, String)>> {
     Ok(daemon_identity_stamp(version)?
         .map(|value| (crate::env_vars::DAEMON_IDENTITY_STAMP.name, value)))
@@ -249,7 +249,7 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
-    #[cfg(feature = "client")]
+    #[cfg(feature = "broker-client")]
     mod stamp {
         use super::super::*;
         use super::write_temp;

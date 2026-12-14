@@ -11,6 +11,7 @@ pub(crate) mod deadline_io;
 pub mod observer;
 pub mod paths;
 pub mod pipe_session;
+#[cfg(feature = "client")]
 pub mod pty_session;
 pub mod telemetry;
 
@@ -23,6 +24,7 @@ pub use observer::{
     SessionObserverRequest, SessionObserverStatus,
 };
 pub use pipe_session::{PipeSpawnRequest, PipeStreamAttachment, SpawnedPipeSession};
+#[cfg(feature = "client")]
 pub use pty_session::{AttachError, PtyAttachment, PtySpawnRequest, SpawnedPtySession};
 pub use telemetry::{
     SessionTeeBackpressure, SessionTeeFileMode, SessionTeeFileRequest, SessionTeeKind,

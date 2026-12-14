@@ -61,10 +61,13 @@ fn build_runtime() -> Runtime {
     let mut builder = Builder::new_multi_thread();
     builder
         .worker_threads(runtime_worker_threads())
-        .enable_time()
         .thread_name("running-process-actor");
+    // Tokio enables the process I/O driver on Unix. Windows process pipes
+    // use blocking handles, so only enable a network driver when compiled in.
     #[cfg(feature = "async-process")]
-    builder.enable_io();
+    builder.enable_all();
+    #[cfg(not(feature = "async-process"))]
+    builder.enable_time();
     builder.build().expect("process runtime must initialize")
 }
 

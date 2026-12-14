@@ -84,7 +84,8 @@ required-features = ["daemon"]
 # Final feature scheme per #165:
 # * `core`   — always-available API (spawn / containment).
 # * `pty`    — PTY-backed process APIs.
-# * `client` — adds proto types + IPC client (prost, interprocess, dirs).
+# * `broker-client` — broker protocols, IPC client and lifecycle.
+# * `client` — adds runpm, configuration and terminal sessions.
 # * `telemetry` — tee sink primitives without the full daemon runtime.
 # * `daemon`    — superset of client; adds the full daemon runtime
 #                 (tokio, rusqlite, tracing, etc.).
@@ -147,11 +148,6 @@ backend-identity = [
 async-process = [
     "tokio/io-util",
     "tokio/macros",
-    # `Builder::enable_io` exists on Windows only with `net`: tokio's `process`
-    # feature turns the I/O driver on for Unix alone. The pipe-owning actors
-    # need the driver on every host, and this feature already pulled it in
-    # before the always-on base set (which deliberately has no I/O) existed.
-    "tokio/net",
     "tokio/process",
     "process-inspection",
     "running-process-platform-internal/async-process",
@@ -162,21 +158,20 @@ pty = ["terminal-graphics", "process-inspection", "running-process-platform-inte
 terminal-graphics = ["dep:serde", "running-process-platform-internal/terminal-graphics"]
 daemon-trampoline = ["dep:serde", "dep:serde_json"]
 process-inspection = ["dep:sysinfo", "running-process-platform-internal/process-inspection"]
-client = [
+# Library-only broker transport and lifecycle, without runpm or terminal sessions.
+broker-client = [
     "backend-identity",
     "daemon-registration",
     "daemon-registration-v2",
-    "dep:prost-types", "dep:interprocess", "dep:dirs",
+    "dep:interprocess", "dep:dirs",
     "running-process-platform-internal/fs",
-    "dep:anyhow", "dep:clap", "terminal-graphics", "process-inspection",
-    # Phase 5 of #222 (#428): the `runpm` CLI parses `runpm.toml` batch
-    # config files (`[[app]]` entries). The TOML parsing helpers live
-    # in `src/runpm_config.rs` and are exercised by both the binary
-    # and the integration tests, so `toml` is gated on `client` rather
-    # than `daemon`. The `daemon` feature still composes `client`, so
-    # the daemon-side `src/daemon/config.rs` autostart loader picks up
-    # the same dep transitively.
-    "dep:toml",
+    "process-inspection",
+]
+# Preserve the existing CLI, config and PTY surface for client consumers.
+client = [
+    # Keep the legacy direct feature contract checked by ci/*_contract.py.
+    "backend-identity", "daemon-registration", "daemon-registration-v2",
+    "broker-client", "dep:prost-types", "dep:anyhow", "dep:clap", "terminal-graphics", "dep:toml",
 ]
 # #445: Windows-only ConPTY sidecar self-acquisition. Kept in the default
 # feature set for compatibility, but split from `client` so broker-only
@@ -257,7 +252,7 @@ thiserror = "2"
 winapi = { version = "0.3", features = ["errhandlingapi", "fileapi", "handleapi", "ioapiset", "jobapi2", "namedpipeapi", "processthreadsapi", "winnt", "minwindef", "windef", "winuser", "consoleapi", "processenv", "synchapi", "winbase", "wincon", "tlhelp32", "securitybaseapi", "winerror", "sysinfoapi"] }
 # Wave 4 of #165: client-feature deps. All optional so the always-on
 # `core` API stays a minimal-dep leaf.
-prost = { version = "0.14", optional = true }
+prost = { version = "0.14", optional = true, default-features = false, features = ["std"] }
 prost-types = { version = "0.14", optional = true }
 interprocess = { version = "2", optional = true }
 dirs = { version = "6", optional = true }
@@ -306,6 +301,8 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
+# Legacy wire fixtures use Message derives only in tests.
+prost = "0.14"
 # Platform-default service-definition dir tests (#386) assert against
 # the same `dirs` resolution the loader uses, not hardcoded strings.
 dirs = "6"
