@@ -105,7 +105,7 @@ jobs:
           # which it otherwise drives the link through, needs glibc >= 2.34 and
           # every build script fails to link. `ld` makes soldr link with the
           # container's own toolchain. Release wheels on Windows need MSVC
-          # link.exe for /PDBSTRIPPED. rust-lld leaves pdbcopy no input.
+          # link.exe for the native PDB consumed by pdbcopy.
           linker: ${{ inputs.container != '' && 'ld' || (runner.os == 'Windows' && inputs.build-mode == 'release' && 'platform-default') || '' }}
 
       - name: Sync

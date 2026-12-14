@@ -52,7 +52,7 @@ def preserve_dev_pdb(target_dir: Path) -> Path:
     return destination
 
 
-def build_command(mode: BuildMode, *, rustc_args: list[str] | None = None) -> list[str]:
+def build_command(mode: BuildMode) -> list[str]:
     cmd = maturin_command(
         "build",
         "--interpreter",
@@ -89,9 +89,6 @@ def build_command(mode: BuildMode, *, rustc_args: list[str] | None = None) -> li
             cmd.extend(["--compatibility", "manylinux_2_28"])
         else:
             cmd.extend(["--compatibility", "pypi"])
-    if rustc_args:
-        cmd.append("--")
-        cmd.extend(rustc_args)
     return cmd
 
 
@@ -215,8 +212,7 @@ def run_build(mode: BuildMode) -> int:
         bundle_windows_tiny_pdb,
         filter_public_pdb,
         filtered_pdb_path,
-        final_crate_rustc_args,
-        stripped_pdb_path,
+        release_pdb_path,
     )
     from ci.verify_release_symbols import (
         format_release_artifact_report,
@@ -229,16 +225,13 @@ def run_build(mode: BuildMode) -> int:
         print("trampoline build failed", file=sys.stderr, flush=True)
         return rc
 
-    rustc_args: list[str] = []
     if mode == "release":
         env = apply_tiny_pdb_env(env)
-        if platform.system() == "Windows":
-            rustc_args = final_crate_rustc_args(ROOT)
     target_dir = maturin_target_dir(env)
     env = {**env, "CARGO_TARGET_DIR": str(target_dir)}
     DIST.mkdir(parents=True, exist_ok=True)
     before = {path.name for path in built_wheels()}
-    cmd = build_command(mode, rustc_args=rustc_args)
+    cmd = build_command(mode)
     print(f"build mode: {mode}", file=sys.stderr, flush=True)
     result = subprocess.run(cmd, cwd=ROOT, check=False, env=env)
     if result.returncode != 0:
@@ -265,7 +258,7 @@ def run_build(mode: BuildMode) -> int:
         )
     if mode == "release" and platform.system() == "Windows":
         tiny_pdb = filter_public_pdb(
-            source_pdb=stripped_pdb_path(ROOT),
+            source_pdb=release_pdb_path(target_dir),
             destination_pdb=filtered_pdb_path(ROOT),
             root=ROOT,
         )
