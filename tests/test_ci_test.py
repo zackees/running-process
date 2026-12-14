@@ -1028,3 +1028,24 @@ def test_probe_tree_fixture_rejects_failed_command(monkeypatch: pytest.MonkeyPat
     )
     with pytest.raises(RuntimeError, match="bad tree"):
         _REAL_PROBE_TREE_FIXTURE()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX profile permissions")
+def test_readable_profiles_restore_only_private_owner_read(tmp_path: Path) -> None:
+    profile = tmp_path / "process-123.profraw"
+    profile.write_bytes(b"profile data")
+    profile.chmod(0o200)
+    other = tmp_path / "other"
+    other.touch(mode=0o200)
+    (tmp_path / "link.profraw").symlink_to(other)
+    shared = tmp_path / "shared.profraw"
+    shared.hardlink_to(other)
+    folder = tmp_path / "nested.profraw"
+    folder.mkdir(mode=0o700)
+
+    ci_test._restore_profile_read_access(tmp_path)
+
+    assert profile.stat().st_mode & 0o777 == 0o600
+    assert profile.read_bytes() == b"profile data"
+    assert other.stat().st_mode & 0o777 == 0o200
+    assert folder.stat().st_mode & 0o777 == 0o700
