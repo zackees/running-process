@@ -34,7 +34,7 @@ jobs:
             label: windows-x86
           - os: macos-15-intel
             label: macos-x86
-          - os: macos-14
+          - os: macos-15
             label: macos-arm
     env:
       RUST_BACKTRACE: "full"
