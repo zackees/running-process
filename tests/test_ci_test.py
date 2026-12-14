@@ -890,7 +890,7 @@ def test_main_runs_coverage_when_the_preflight_passes(
     assert "/tmp/bin/coverage-wrapper" in wrappers
     assert os.environ["SOLDR_RUSTC_WRAPPER"] == "previous-wrapper"
     assert os.environ["RUSTC_WRAPPER"] == "previous-rustc-wrapper"
-    assert "/tmp/target" in targets
+    assert str(Path("/tmp/target")) in targets
     assert os.environ["CARGO_TARGET_DIR"] == "/previous/target"
     assert os.environ["RUNNING_PROCESS_LLVM_PROFDATA"] == "/previous/profdata"
     assert any("llvm-cov" in " ".join(cmd) for cmd in commands), (
