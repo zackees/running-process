@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     activate, _ = load_env_helpers()
     activate()
     python = repo_python()
+    if run(supervised_command(python, str(python), "-m", "ci.protocol_bindings")) != 0:
+        return 1
     if run(supervised_command(python, str(python), "-m", "ci.version_check")) != 0:
         return 1
     if run(supervised_command(python, str(python), "-m", "ci.wheel_abi_guard")) != 0:

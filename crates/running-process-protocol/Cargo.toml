@@ -13,9 +13,5 @@ publish = true
 workspace = true
 
 [dependencies]
-prost = "0.14"
+prost = { version = "0.14", default-features = false, features = ["std"] }
 thiserror = "2"
-
-[build-dependencies]
-prost-build = "0.14"
-protox = "0.9"

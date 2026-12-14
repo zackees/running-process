@@ -276,7 +276,7 @@ fn manifest_matches_host(manifest: &CacheManifest, current_host: &HostIdentity) 
 /// `pub(crate)` so the legacy `broker::protocol_v2::manifest_io` path can reuse the
 /// exact same write semantics (tempfile + sync + rename + parent
 /// fsync) for v2 manifest files.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), ManifestError> {
     atomic_write(path, bytes)
 }
