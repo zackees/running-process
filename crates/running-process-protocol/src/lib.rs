@@ -10,83 +10,54 @@
     deny(running_process_env_direct)
 )]
 
-/// Explicit pre-existing broker launch and lifetime-control protocol.
-#[allow(
-    missing_docs,
-    clippy::bool_comparison,
-    clippy::borrow_deref_ref,
-    clippy::comparison_to_empty,
-    clippy::identity_op,
-    clippy::manual_range_patterns,
-    clippy::manual_unwrap_or_default,
-    clippy::match_like_matches_macro,
-    clippy::match_single_binding,
-    clippy::needless_borrow,
-    clippy::redundant_static_lifetimes,
-    reason = "generated prost bindings, checked by ci.protocol_bindings"
-)]
-pub mod independent_spawn {
-    include!("generated/running_process.independent_spawn.v1.rs");
+// Only the generated modules inherit the lints for patterns emitted by
+// prost. The hand-written extensions below use the workspace defaults.
+macro_rules! bindings {
+    ($(#[$doc:meta])* $module:ident, $file:literal) => {
+        $(#[$doc])*
+        #[allow(
+            missing_docs,
+            clippy::bool_comparison,
+            clippy::borrow_deref_ref,
+            clippy::comparison_to_empty,
+            clippy::derivable_impls,
+            clippy::identity_op,
+            clippy::manual_range_patterns,
+            clippy::manual_unwrap_or,
+            clippy::manual_unwrap_or_default,
+            clippy::match_like_matches_macro,
+            clippy::match_single_binding,
+            clippy::needless_borrow,
+            clippy::redundant_static_lifetimes,
+            reason = "generated prost bindings, checked by ci.protocol_bindings"
+        )]
+        pub mod $module {
+            include!($file);
+        }
+    };
 }
 
-/// Generated daemon control protocol types.
-#[allow(
-    missing_docs,
-    clippy::bool_comparison,
-    clippy::borrow_deref_ref,
-    clippy::comparison_to_empty,
-    clippy::identity_op,
-    clippy::manual_range_patterns,
-    clippy::manual_unwrap_or_default,
-    clippy::match_like_matches_macro,
-    clippy::match_single_binding,
-    clippy::needless_borrow,
-    clippy::redundant_static_lifetimes,
-    reason = "generated prost bindings, checked by ci.protocol_bindings"
-)]
-pub mod daemon {
-    include!("generated/running_process.daemon.v1.rs");
-}
+bindings!(
+    /// Explicit pre-existing broker launch and lifetime-control protocol.
+    independent_spawn, "generated/running_process.independent_spawn.v1.rs"
+);
+
+bindings!(
+    /// Generated daemon control protocol types.
+    daemon, "generated/running_process.daemon.v1.rs"
+);
 
 /// Generated broker protocol types, grouped by frozen wire version.
 pub mod broker {
-    /// Generated v1 broker protocol types.
-    #[allow(
-        missing_docs,
-        clippy::bool_comparison,
-        clippy::borrow_deref_ref,
-        clippy::comparison_to_empty,
-        clippy::identity_op,
-        clippy::manual_range_patterns,
-        clippy::manual_unwrap_or_default,
-        clippy::match_like_matches_macro,
-        clippy::match_single_binding,
-        clippy::needless_borrow,
-        clippy::redundant_static_lifetimes,
-        reason = "generated prost bindings, checked by ci.protocol_bindings"
-    )]
-    pub mod v1 {
-        include!("generated/running_process.broker.v1.rs");
-    }
+    bindings!(
+        /// Generated v1 broker protocol types.
+        v1, "generated/running_process.broker.v1.rs"
+    );
 
-    /// Generated v2 broker protocol types.
-    #[allow(
-        missing_docs,
-        clippy::bool_comparison,
-        clippy::borrow_deref_ref,
-        clippy::comparison_to_empty,
-        clippy::identity_op,
-        clippy::manual_range_patterns,
-        clippy::manual_unwrap_or_default,
-        clippy::match_like_matches_macro,
-        clippy::match_single_binding,
-        clippy::needless_borrow,
-        clippy::redundant_static_lifetimes,
-        reason = "generated prost bindings, checked by ci.protocol_bindings"
-    )]
-    pub mod v2 {
-        include!("generated/running_process.broker.v2.rs");
-    }
+    bindings!(
+        /// Generated v2 broker protocol types.
+        v2, "generated/running_process.broker.v2.rs"
+    );
 }
 
 /// Errors from the broker v1 [`broker::v1::Endpoint`] smart constructors.
