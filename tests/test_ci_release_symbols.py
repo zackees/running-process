@@ -24,6 +24,8 @@ def test_windows_preserves_the_workspace_release_debug_profile() -> None:
     with patch("ci.tiny_pdb.platform.system", return_value="Windows"):
         env = tiny_pdb.apply_tiny_pdb_env({})
     assert "debuginfo=0" not in env["RUSTFLAGS"]
+    assert env["CARGO_PROFILE_RELEASE_LTO"] == "fat"
+    assert env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] == "1"
 
 
 def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
