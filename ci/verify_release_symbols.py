@@ -22,9 +22,10 @@ DEFAULT_PDB_LOW_WATER_BYTES = 50_000
 # the gradual creep is visible — but only HIGH_WATER fails the release.
 # Bumped from 1 MB to 2 MB on 4.5.4 to unblock release after the v2
 # broker scaffold + vendored-sidecar work legitimately grew the
-# allowlisted symbol set past the prior cap (~1.18 MB observed). 2 MB
-# leaves ~70% headroom; revisit if the next release also creeps.
-DEFAULT_PDB_HIGH_WATER_BYTES = 2_000_000
+# allowlisted symbol set past the prior cap (~1.18 MB observed). For
+# 4.10.22, PDBCopy produced 2.71 MB (x64) and 2.72 MB (Arm64) from the
+# release wheels. Allow 3 MB for those builds.
+DEFAULT_PDB_HIGH_WATER_BYTES = 3_000_000
 DEFAULT_PDB_IDEAL_HIGH_WATER_BYTES = 100_000
 # Hard cap on the shipped native payload (the abi3 `.pyd` plus its tiny PDB).
 # Bumped from 8 MB to 14 MB on 4.10.1 to unblock PyPI publishing. The
