@@ -55,7 +55,8 @@ class TestProtocolCodegenIsolation(unittest.TestCase):
         self.assertNotIn("prost-build", manifest.get("build-dependencies", {}))
         self.assertNotIn("protox", manifest.get("build-dependencies", {}))
 
-    def test_only_the_offline_generator_compiles_schemas(self) -> None:
+    def test_protocol_package_owns_codegen_and_root_reexports_it(self) -> None:
+        """The package owns generated types. Only the offline tool compiles schemas."""
         protocol_manifest = tomllib.loads(PROTOCOL_MANIFEST.read_text(encoding="utf-8"))
 
         self.assertFalse(PROTOCOL_BUILD.exists())
