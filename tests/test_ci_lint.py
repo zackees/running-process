@@ -117,6 +117,17 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
             "--",
             python,
             "-m",
+            "ci.protocol_bindings",
+        ],
+        [
+            python,
+            "-m",
+            "running_process.cli",
+            "--timeout",
+            timeout,
+            "--",
+            python,
+            "-m",
             "ci.version_check",
         ],
         # #1189 added an ABI guard here and did not extend this list, so this
