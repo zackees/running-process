@@ -31,8 +31,8 @@ def apply_tiny_pdb_env(env: dict[str, str]) -> dict[str, str]:
 
 
 def release_pdb_path(target_dir: Path) -> Path:
-    """Use the same target layout as preserve_dev_pdb for the exact wheel."""
-    return target_dir / host_target_triple() / "release" / "_native.pdb"
+    """Place the stripped linker output beside the full release PDB."""
+    return target_dir / host_target_triple() / "release" / "_native.stripped.pdb"
 
 
 def filtered_pdb_path(root: Path = ROOT) -> Path:

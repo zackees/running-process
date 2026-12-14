@@ -52,7 +52,7 @@ def preserve_dev_pdb(target_dir: Path) -> Path:
     return destination
 
 
-def build_command(mode: BuildMode) -> list[str]:
+def build_command(mode: BuildMode, *, stripped_pdb: Path | None = None) -> list[str]:
     cmd = maturin_command(
         "build",
         "--interpreter",
@@ -89,6 +89,10 @@ def build_command(mode: BuildMode) -> list[str]:
             cmd.extend(["--compatibility", "manylinux_2_28"])
         else:
             cmd.extend(["--compatibility", "pypi"])
+        if stripped_pdb is not None:
+            # Only the extension should emit this file. Global linker flags
+            # would also direct dependency build scripts to the same path.
+            cmd.extend(["--", "-Clink-arg=/DEBUG:FULL", f"-Clink-arg=/PDBSTRIPPED:{stripped_pdb}"])
     return cmd
 
 
@@ -231,7 +235,12 @@ def run_build(mode: BuildMode) -> int:
     env = {**env, "CARGO_TARGET_DIR": str(target_dir)}
     DIST.mkdir(parents=True, exist_ok=True)
     before = {path.name for path in built_wheels()}
-    cmd = build_command(mode)
+    stripped_pdb = (
+        release_pdb_path(target_dir)
+        if mode == "release" and platform.system() == "Windows"
+        else None
+    )
+    cmd = build_command(mode, stripped_pdb=stripped_pdb)
     print(f"build mode: {mode}", file=sys.stderr, flush=True)
     result = subprocess.run(cmd, cwd=ROOT, check=False, env=env)
     if result.returncode != 0:
@@ -256,9 +265,9 @@ def run_build(mode: BuildMode) -> int:
             file=sys.stderr,
             flush=True,
         )
-    if mode == "release" and platform.system() == "Windows":
+    if stripped_pdb is not None:
         tiny_pdb = filter_public_pdb(
-            source_pdb=release_pdb_path(target_dir),
+            source_pdb=stripped_pdb,
             destination_pdb=filtered_pdb_path(ROOT),
             root=ROOT,
         )
