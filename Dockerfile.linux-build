@@ -38,6 +38,7 @@ FROM python-tools AS rust-manifests
 COPY Cargo.toml Cargo.lock /work/
 COPY crates/running-process/Cargo.toml /work/crates/running-process/Cargo.toml
 COPY crates/running-process-protocol/Cargo.toml /work/crates/running-process-protocol/Cargo.toml
+COPY crates/running-process-protocol/proto /work/crates/running-process-protocol/proto
 COPY crates/running-process-probe/Cargo.toml /work/crates/running-process-probe/Cargo.toml
 COPY crates/running-process-probe/build.rs /work/crates/running-process-probe/build.rs
 COPY crates/running-process-probe/proto /work/crates/running-process-probe/proto
