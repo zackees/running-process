@@ -441,49 +441,14 @@ fn refused_reply(refused: Refused) -> HelloReply {
 /// and proceeds to launch — where the real spawn error surfaces — rather than
 /// silently reusing a stale daemon.
 fn on_disk_exe_hash_hex(binary_path: &str) -> String {
-    use crate::broker::backend_lifecycle::identity::executable_hash_file;
+    use crate::broker::backend_lifecycle::identity::cached_executable_hash_file;
     use crate::broker::server::backend_registry::hex_lower;
-    use std::path::PathBuf;
-    use std::sync::OnceLock;
-    use std::time::UNIX_EPOCH;
+    use std::path::Path;
 
-    // path -> (mtime_nanos, size_bytes, hex_hash)
-    type ExeHashCache = Mutex<HashMap<PathBuf, (u128, u64, String)>>;
-    static CACHE: OnceLock<ExeHashCache> = OnceLock::new();
-
-    let path = PathBuf::from(binary_path);
-    let Ok(meta) = std::fs::metadata(&path) else {
-        return String::new();
-    };
-    let size = meta.len();
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    {
-        let map = cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((c_mtime, c_size, hash)) = map.get(&path) {
-            if *c_mtime == mtime && *c_size == size {
-                return hash.clone();
-            }
-        }
-    }
-
-    let hash = match executable_hash_file(&path) {
+    match cached_executable_hash_file(Path::new(binary_path)) {
         Ok(bytes) => hex_lower(&bytes),
-        Err(_) => return String::new(),
-    };
-    cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(path, (mtime, size, hash.clone()));
-    hash
+        Err(_) => String::new(),
+    }
 }
 
 #[cfg(test)]

@@ -57,12 +57,13 @@ fn verify_daemon_with_opener(
         });
     }
 
-    let actual_hash =
-        identity::executable_hash_file(&exe_path).map_err(|source| VerifyPidError::ExeHash {
+    let actual_hash = identity::cached_executable_hash_file(&exe_path).map_err(|source| {
+        VerifyPidError::ExeHash {
             pid: expected.pid,
             path: exe_path.clone(),
             source,
-        })?;
+        }
+    })?;
     if actual_hash != expected.exe_hash {
         return Err(VerifyPidError::ExecutableHashMismatch { pid: expected.pid });
     }

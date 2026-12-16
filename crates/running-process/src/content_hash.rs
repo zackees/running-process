@@ -28,29 +28,45 @@
 //!   once per build (compute the stamp once and propagate the *value* down the
 //!   process tree — see the issue for the client/daemon agreement).
 
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::Path;
+
+/// Chunk size for streaming file hashes (1 MiB). Keeps broker/daemon RSS flat
+/// without whole-file `mmap` page-cache spikes or Rayon worker-pool bursts
+/// (soldr#5009).
+const STREAM_HASH_CHUNK_BYTES: usize = 1024 * 1024;
 
 /// The blake3 digest type, re-exported so callers of [`blake3_file`] can name
 /// the return type without taking their own `blake3` dependency.
 pub use blake3::Hash;
 
-/// blake3 of the **file's bytes** at `path` (open → mmap → hash, multi-core).
+/// blake3 of the **file's bytes** at `path`, streamed in fixed-size 1 MiB
+/// chunks so hashing large executables never maps the whole file into `RssFile`
+/// or spawns a Rayon worker pool (soldr#5009).
 ///
 /// This hashes the on-disk contents, not the path string and not the
 /// in-memory mapped image — see the [module docs](self) for why that
 /// distinction is the whole point of the primitive.
 ///
-/// Uses [`blake3::Hasher::update_mmap_rayon`]: the file is memory-mapped
-/// (page-cache-warm for a just-executed binary) and hashed across all cores.
-///
 /// # Errors
 ///
-/// Returns the underlying [`io::Error`] if the file cannot be opened or mapped
+/// Returns the underlying [`io::Error`] if the file cannot be opened or read
 /// (e.g. it does not exist, or permission is denied).
 pub fn blake3_file(path: &Path) -> io::Result<Hash> {
+    let mut file = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
-    hasher.update_mmap_rayon(path)?;
+    let mut buf = vec![0_u8; STREAM_HASH_CHUNK_BYTES];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                hasher.update(&buf[..n]);
+            }
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
     Ok(hasher.finalize())
 }
 
