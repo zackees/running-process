@@ -332,10 +332,6 @@ struct ExeHashKey {
     path: PathBuf,
     size: u64,
     mtime_nanos: u128,
-    #[cfg(unix)]
-    dev: u64,
-    #[cfg(unix)]
-    ino: u64,
 }
 
 impl ExeHashKey {
@@ -348,19 +344,10 @@ impl ExeHashKey {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        #[cfg(unix)]
-        let (dev, ino) = {
-            use std::os::unix::fs::MetadataExt;
-            (meta.dev(), meta.ino())
-        };
         Ok(Self {
             path: path.to_path_buf(),
             size,
             mtime_nanos,
-            #[cfg(unix)]
-            dev,
-            #[cfg(unix)]
-            ino,
         })
     }
 }
