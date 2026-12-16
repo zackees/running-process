@@ -6,10 +6,12 @@
 //! is required. That keeps malformed manifests out of the `BackendHandle` probe
 //! path.
 
+use std::collections::HashMap;
 use std::convert::TryFrom;
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -325,10 +327,197 @@ pub fn executable_hash_file(path: &Path) -> Result<[u8; 32], io::Error> {
     crate::content_hash::blake3_file(path).map(|hash| *hash.as_bytes())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ExeHashKey {
+    path: PathBuf,
+    size: u64,
+    mtime_nanos: u128,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+impl ExeHashKey {
+    fn from_path(path: &Path) -> io::Result<Self> {
+        let meta = fs::metadata(path)?;
+        let size = meta.len();
+        let mtime_nanos = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        #[cfg(unix)]
+        let (dev, ino) = {
+            use std::os::unix::fs::MetadataExt;
+            (meta.dev(), meta.ino())
+        };
+        Ok(Self {
+            path: path.to_path_buf(),
+            size,
+            mtime_nanos,
+            #[cfg(unix)]
+            dev,
+            #[cfg(unix)]
+            ino,
+        })
+    }
+}
+
+struct InFlightHash {
+    state: Mutex<Option<Result<[u8; 32], io::ErrorKind>>>,
+    done: Condvar,
+}
+
+#[derive(Default)]
+struct ExeHashCacheState {
+    completed: HashMap<ExeHashKey, [u8; 32]>,
+    in_flight: HashMap<ExeHashKey, Arc<InFlightHash>>,
+}
+
+/// Cached, single-flight BLAKE3 content hash of an executable file (soldr#5009).
+///
+/// Keyed by `(path, size, mtime_nanos[, dev, ino])` so a rebuilt binary always
+/// misses and re-hashes, while concurrent broker `Hello` and `verify_pid`
+/// callers for the same unchanged binary coalesce onto a single streaming hash
+/// pass instead of multiplying memory/CPU work.
+pub fn cached_executable_hash_file(path: &Path) -> Result<[u8; 32], io::Error> {
+    static CACHE: OnceLock<Mutex<ExeHashCacheState>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(ExeHashCacheState::default()));
+    cached_executable_hash_file_in(cache, path, executable_hash_file)
+}
+
+fn cached_executable_hash_file_in<F>(
+    cache: &Mutex<ExeHashCacheState>,
+    path: &Path,
+    compute: F,
+) -> Result<[u8; 32], io::Error>
+where
+    F: FnOnce(&Path) -> Result<[u8; 32], io::Error>,
+{
+    let key = ExeHashKey::from_path(path)?;
+
+    let (flight, is_leader) = {
+        let mut guard = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(&digest) = guard.completed.get(&key) {
+            return Ok(digest);
+        }
+        if let Some(existing) = guard.in_flight.get(&key) {
+            (Arc::clone(existing), false)
+        } else {
+            let entry = Arc::new(InFlightHash {
+                state: Mutex::new(None),
+                done: Condvar::new(),
+            });
+            guard.in_flight.insert(key.clone(), Arc::clone(&entry));
+            (entry, true)
+        }
+    };
+
+    if !is_leader {
+        let mut state = flight
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        while state.is_none() {
+            state = flight
+                .done
+                .wait(state)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        return match state.unwrap() {
+            Ok(digest) => Ok(digest),
+            Err(kind) => Err(io::Error::new(
+                kind,
+                format!(
+                    "single-flight executable hash failed for {}",
+                    path.display()
+                ),
+            )),
+        };
+    }
+
+    // Drop guard ensures waiting followers are always woken even if `compute` panics.
+    struct FlightGuard<'a> {
+        cache: &'a Mutex<ExeHashCacheState>,
+        key: ExeHashKey,
+        flight: Arc<InFlightHash>,
+        completed: bool,
+    }
+    impl Drop for FlightGuard<'_> {
+        fn drop(&mut self) {
+            if !self.completed {
+                {
+                    let mut guard = self
+                        .cache
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    guard.in_flight.remove(&self.key);
+                }
+                let mut state = self
+                    .flight
+                    .state
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                *state = Some(Err(io::ErrorKind::Other));
+                self.flight.done.notify_all();
+            }
+        }
+    }
+
+    let mut drop_guard = FlightGuard {
+        cache,
+        key: key.clone(),
+        flight: Arc::clone(&flight),
+        completed: false,
+    };
+
+    let result = compute(path);
+    let outcome = match &result {
+        Ok(digest) => Ok(*digest),
+        Err(err) => Err(err.kind()),
+    };
+
+    {
+        let mut guard = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.in_flight.remove(&key);
+        if let Ok(digest) = outcome {
+            // Evict any stale entry for the same path with an older stat fingerprint.
+            guard.completed.retain(|k, _| k.path != key.path);
+            guard.completed.insert(key, digest);
+        }
+    }
+    {
+        let mut state = flight
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *state = Some(outcome);
+        flight.done.notify_all();
+    }
+    drop_guard.completed = true;
+    result
+}
+
 /// SHA-256 helper retained for the independent process-probe wire contract.
 pub fn sha256_file(path: &Path) -> Result<[u8; 32], io::Error> {
-    let bytes = fs::read(path)?;
-    let digest = Sha256::digest(&bytes);
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0_u8; 1024 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    let digest = hasher.finalize();
     let mut out = [0_u8; 32];
     out.copy_from_slice(&digest);
     Ok(out)
@@ -563,5 +752,59 @@ mod broker_dance_identity_tests {
                 if algorithm.is_empty()
         ));
         assert!(error.to_string().contains("expected blake3"));
+    }
+
+    #[test]
+    fn cached_executable_hash_coalesces_concurrent_callers_and_invalidates_on_change() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Barrier;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe = dir.path().join("daemon.bin");
+        fs::write(&exe, b"first-build-bytes").expect("write v1");
+
+        let cache = Arc::new(Mutex::new(ExeHashCacheState::default()));
+        let compute_calls = Arc::new(AtomicUsize::new(0));
+        let barrier = Arc::new(Barrier::new(4));
+
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let cache = Arc::clone(&cache);
+            let compute_calls = Arc::clone(&compute_calls);
+            let barrier = Arc::clone(&barrier);
+            let exe = exe.clone();
+            handles.push(std::thread::spawn(move || {
+                barrier.wait();
+                cached_executable_hash_file_in(&cache, &exe, |p| {
+                    compute_calls.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    executable_hash_file(p)
+                })
+                .expect("hash v1")
+            }));
+        }
+
+        let expected_v1 = *blake3::hash(b"first-build-bytes").as_bytes();
+        for handle in handles {
+            assert_eq!(handle.join().expect("join"), expected_v1);
+        }
+        assert_eq!(
+            compute_calls.load(Ordering::SeqCst),
+            1,
+            "concurrent callers for the same binary must coalesce into a single hash pass"
+        );
+
+        // Rewriting with a different length invalidates the cached digest.
+        fs::write(&exe, b"second-build-longer-bytes").expect("write v2");
+        let got_v2 = cached_executable_hash_file_in(&cache, &exe, |p| {
+            compute_calls.fetch_add(1, Ordering::SeqCst);
+            executable_hash_file(p)
+        })
+        .expect("hash v2");
+        assert_eq!(
+            got_v2,
+            *blake3::hash(b"second-build-longer-bytes").as_bytes()
+        );
+        assert_eq!(compute_calls.load(Ordering::SeqCst), 2);
     }
 }
