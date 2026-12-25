@@ -484,3 +484,44 @@ fn a_nested_spawn_finds_the_loader_through_the_ape_path_directory() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(stdout(&output), "hello world nested\n");
 }
+
+/// The reason the fork lock exists: a child forked while the file is open for
+/// writing inherits that descriptor, and running the file then fails with
+/// `ETXTBSY`. So whenever a spawn is admitted, no such descriptor may be open.
+#[test]
+fn no_writable_descriptor_is_open_while_spawns_are_admitted() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    fn open_for_writing(dir: &Path) -> bool {
+        std::fs::read_dir("/proc/self/fd")
+            .expect("list descriptors")
+            .flatten()
+            // Another thread may close a descriptor during the scan.
+            .filter(|entry| std::fs::read_link(entry.path()).is_ok_and(|to| to.starts_with(dir)))
+            .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+            // SAFETY: F_GETFL only reads the descriptor's status flags.
+            .map(|fd: i32| unsafe { libc::fcntl(fd, libc::F_GETFL) })
+            .any(|flags| flags != -1 && flags & libc::O_ACCMODE != libc::O_RDONLY)
+    }
+
+    let root = scratch();
+    let dir = root.path().canonicalize().unwrap();
+    // Large enough that an unguarded write spans many scans.
+    let bytes = vec![7; 64 * 1024 * 1024];
+    let done = AtomicBool::new(false);
+    let exposed = std::thread::scope(|scope| {
+        let spawner = scope.spawn(|| {
+            let mut exposed = false;
+            while !done.load(Ordering::Relaxed) {
+                let _fork = ape::fork_guard();
+                exposed |= open_for_writing(&dir);
+            }
+            exposed
+        });
+        let installed = ape::install_in(&dir, &bytes, "ape");
+        done.store(true, Ordering::Relaxed);
+        assert_eq!(installed, Some(dir.join("ape")));
+        spawner.join().unwrap()
+    });
+    assert!(!exposed, "a spawn could inherit the writable descriptor");
+}

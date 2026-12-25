@@ -559,8 +559,19 @@ pub fn install(
 /// Install `bytes` as executable `<dir>/<name>` when `dir` is private to this
 /// user and exec-capable. Installs are atomic (staging file + `rename`), a
 /// tampered, truncated or non-executable copy is replaced, and the staging
-/// file is written under the exclusive fork guard.
+/// file is written under the exclusive fork guard. The flush to disk happens
+/// outside that guard, so spawns never wait for it.
 pub fn install_in(dir: &Path, bytes: &[u8], name: &str) -> Option<PathBuf> {
+    install_with(dir, bytes, name, File::sync_all)
+}
+
+/// [`install_in`] with the flush to disk supplied by the caller.
+fn install_with(
+    dir: &Path,
+    bytes: &[u8],
+    name: &str,
+    flush: impl FnOnce(&File) -> io::Result<()>,
+) -> Option<PathBuf> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -568,6 +579,13 @@ pub fn install_in(dir: &Path, bytes: &[u8], name: &str) -> Option<PathBuf> {
         return None;
     }
     let target = dir.join(name);
+    if is_installed(&target, bytes) {
+        return Some(target);
+    }
+    // Launches that start together all miss the check above. Let one install
+    // and the rest find its file, rather than each writing and flushing it.
+    static INSTALLING: Mutex<()> = Mutex::new(());
+    let _installing = INSTALLING.lock().unwrap_or_else(|error| error.into_inner());
     if is_installed(&target, bytes) {
         return Some(target);
     }
@@ -585,12 +603,11 @@ pub fn install_in(dir: &Path, bytes: &[u8], name: &str) -> Option<PathBuf> {
             .write(true)
             .create_new(true)
             .open(&staging)
-            .and_then(|mut file| {
-                file.write_all(bytes)?;
-                file.sync_all()
-            })
+            .and_then(|mut file| file.write_all(bytes))
     }
     .and_then(|()| crate::ape_mark_executable(&staging))
+    // Flushed through a read-only descriptor, which a child may inherit.
+    .and_then(|()| flush(&File::open(&staging)?))
     // rename(2) is atomic: concurrent installers race benignly to identical
     // content, and readers never see a partial file.
     .and_then(|()| std::fs::rename(&staging, &target));
