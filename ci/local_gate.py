@@ -48,7 +48,7 @@ def _repo_python(root: Path = ROOT) -> Path:
 CI_LINT_REF = "9b4a79f6e37f49f4ac8e4df126127e19fcaeb848"
 WORKFLOW = ".github/workflows/ci.yml"
 SELECTED_JOB = "linux-quick"
-NIGHTLY = "nightly-2026-08-15"
+NIGHTLY = "nightly-2026-11-13"
 LINT_FIXTURES = (
     "lints/running-process-env-literal",
     "lints/running-process-platform-boundary",

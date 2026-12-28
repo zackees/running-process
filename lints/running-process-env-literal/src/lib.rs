@@ -1,9 +1,11 @@
 #![feature(rustc_private)]
+#![feature(default_field_values)]
 
 extern crate rustc_ast;
 extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_lint;
+extern crate rustc_lint_defs;
 extern crate rustc_session;
 
 use dylint_linting::dylint_library;
@@ -14,7 +16,7 @@ use rustc_lint::{LateContext, LateLintPass, LintContext};
 
 dylint_library!();
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects string literals beginning with `RUNNING_PROCESS_` when they are
@@ -43,7 +45,7 @@ rustc_session::declare_lint! {
     "running-process environment controls must use canonical constants"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// The strict form of `running_process_env_literal` (#1101). In a crate
@@ -97,7 +99,7 @@ rustc_session::declare_lint! {
     "environment variables must be read through a declared EnvVar"
 }
 
-rustc_session::declare_lint_pass!(RunningProcessEnvLiteral => [
+rustc_lint_defs::declare_lint_pass!(RunningProcessEnvLiteral => [
     RUNNING_PROCESS_ENV_LITERAL,
     RUNNING_PROCESS_ENV_DIRECT
 ]);

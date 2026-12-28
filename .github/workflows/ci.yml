@@ -138,9 +138,9 @@ jobs:
           cargo-registry-cache: false
           prebuild-deps: none
           dylint: true
-          dylint-toolchain: nightly-2026-08-15
-          cargo-dylint-version: "6.2.0"
-          dylint-link-version: "6.2.0"
+          dylint-toolchain: nightly-2026-11-13
+          cargo-dylint-version: "6.6.0"
+          dylint-link-version: "6.6.0"
           dylint-output-cache: false
 
       - name: Sync venv (frozen, no project install)
