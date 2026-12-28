@@ -145,11 +145,7 @@ fn attach_iocp_pump(
     Ok(port_address)
 }
 
-fn iocp_pump_loop(
-    port_address: usize,
-    emit: Box<dyn Fn(DescendantEvent) + Send>,
-    direct_pid: u32,
-) {
+fn iocp_pump_loop(port_address: usize, emit: Box<dyn Fn(DescendantEvent) + Send>, direct_pid: u32) {
     use winapi::shared::minwindef::{DWORD, FALSE, LPDWORD};
     use winapi::um::ioapiset::GetQueuedCompletionStatus;
     use winapi::um::minwinbase::LPOVERLAPPED;

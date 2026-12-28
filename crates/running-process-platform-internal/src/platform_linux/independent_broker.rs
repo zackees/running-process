@@ -309,10 +309,17 @@ mod tests {
                 })
                 .collect();
             start.store(true, Ordering::Release);
-            clients.into_iter().map(|client| client.join().unwrap()).collect::<Vec<_>>()
+            clients
+                .into_iter()
+                .map(|client| client.join().unwrap())
+                .collect::<Vec<_>>()
         });
         let unique: std::collections::HashSet<_> = targets.iter().map(|(pid, _)| *pid).collect();
-        assert_eq!(unique.len(), 8, "concurrent requests must not alias a daemon");
+        assert_eq!(
+            unique.len(),
+            8,
+            "concurrent requests must not alias a daemon"
+        );
         assert!(targets.iter().all(|(_, pinned)| pinned.is_alive()));
         shutdown.cancelled.store(true, Ordering::Release);
         shutdown.broker.take().unwrap().join().unwrap().unwrap();
@@ -350,7 +357,10 @@ mod tests {
             )
             .unwrap();
             let response = receive(&mut channel, deadline, &cancelled);
-            assert_eq!(server.join().unwrap().unwrap_err().kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(
+                server.join().unwrap().unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
             let Body::Failed(code) = response.expect("broker must report invalid timeout") else {
                 panic!("expected typed validation failure")
             };

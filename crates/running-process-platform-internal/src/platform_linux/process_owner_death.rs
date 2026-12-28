@@ -2,9 +2,7 @@
 
 use std::io;
 
-use crate::platform::process::{
-    OwnerDeathCleanup, OwnerDeathCleanupError, OwnerDeathCleanupStage,
-};
+use crate::platform::process::{OwnerDeathCleanup, OwnerDeathCleanupError, OwnerDeathCleanupStage};
 
 /// Ask the kernel to signal this process when its owner exits.
 ///
@@ -41,7 +39,11 @@ mod tests {
         // The signal is passed to prctl by `install_owner_death_cleanup`; this
         // pins the choice next to the call rather than in a caller that can no
         // longer see it.
-        assert_eq!(libc::SIGTERM, 15, "SIGTERM is 15 on every Linux ABI we build for");
+        assert_eq!(
+            libc::SIGTERM,
+            15,
+            "SIGTERM is 15 on every Linux ABI we build for"
+        );
     }
 
     /// The target is what installing will report, so the two must not drift.

@@ -21,7 +21,8 @@ pub const APE_SYSTEM_LOADERS: &[&str] = &["/usr/local/bin/ape"];
 
 /// Which embedded loader this host runs: the x86_64 Mach-O loader, or the
 /// Apple Silicon loader compiled from the image's `ape-m1.c`.
-pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost = crate::platform::ape::LoaderHost::Macos;
+pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost =
+    crate::platform::ape::LoaderHost::Macos;
 
 /// Whether this libc's `execvp` runs an `ENOEXEC` image with the shell, as
 /// POSIX requires. Apple's libc does.

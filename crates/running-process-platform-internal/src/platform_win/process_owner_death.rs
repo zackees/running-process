@@ -3,9 +3,7 @@
 use std::io;
 use std::sync::OnceLock;
 
-use crate::platform::process::{
-    OwnerDeathCleanup, OwnerDeathCleanupError, OwnerDeathCleanupStage,
-};
+use crate::platform::process::{OwnerDeathCleanup, OwnerDeathCleanupError, OwnerDeathCleanupStage};
 
 /// The job this process was placed in, kept alive for the process's lifetime.
 ///
@@ -105,9 +103,7 @@ fn create_kill_on_close_job() -> Result<JobHandle, OwnerDeathCleanupError> {
     Ok(job)
 }
 
-fn assign_current_process(
-    job: winapi::um::winnt::HANDLE,
-) -> Result<(), OwnerDeathCleanupError> {
+fn assign_current_process(job: winapi::um::winnt::HANDLE) -> Result<(), OwnerDeathCleanupError> {
     use winapi::um::jobapi2::AssignProcessToJobObject;
     use winapi::um::processthreadsapi::GetCurrentProcess;
 
@@ -121,11 +117,17 @@ fn assign_current_process(
 }
 
 fn created(source: io::Error) -> OwnerDeathCleanupError {
-    OwnerDeathCleanupError { stage: OwnerDeathCleanupStage::CreateContainer, source }
+    OwnerDeathCleanupError {
+        stage: OwnerDeathCleanupStage::CreateContainer,
+        source,
+    }
 }
 
 fn joined(source: io::Error) -> OwnerDeathCleanupError {
-    OwnerDeathCleanupError { stage: OwnerDeathCleanupStage::JoinContainer, source }
+    OwnerDeathCleanupError {
+        stage: OwnerDeathCleanupStage::JoinContainer,
+        source,
+    }
 }
 
 fn is_access_denied(error: &OwnerDeathCleanupError) -> bool {

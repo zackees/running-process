@@ -264,7 +264,11 @@ fn parse_sidecar_fetch_timeout(raw: Option<&str>) -> std::time::Duration {
 }
 
 fn sidecar_fetch_timeout() -> std::time::Duration {
-    parse_sidecar_fetch_timeout(crate::env_vars::CONPTY_SIDECAR_FETCH_TIMEOUT_MS.string().as_deref())
+    parse_sidecar_fetch_timeout(
+        crate::env_vars::CONPTY_SIDECAR_FETCH_TIMEOUT_MS
+            .string()
+            .as_deref(),
+    )
 }
 
 fn http_get(url: &str) -> Result<Vec<u8>, String> {

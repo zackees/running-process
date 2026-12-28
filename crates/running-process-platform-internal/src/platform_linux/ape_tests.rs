@@ -1,8 +1,8 @@
 #[cfg(feature = "ape-loader")]
 use std::ffi::OsString;
-use std::io::Write;
 #[cfg(feature = "ape-loader")]
 use std::io::Read;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -166,7 +166,11 @@ fn command_routes_a_real_image_through_its_loader() {
 #[test]
 fn a_spec_with_a_cleared_environment_runs_a_shell_image() {
     let dir = scratch();
-    let output = output(crate::SpawnSpec::new(shell_image(dir.path())).arg("x").clear_env(true));
+    let output = output(
+        crate::SpawnSpec::new(shell_image(dir.path()))
+            .arg("x")
+            .clear_env(true),
+    );
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"ape-ok:x|");
 }
@@ -228,11 +232,7 @@ fn awkward_image_paths_and_arguments_survive() {
     std::os::unix::fs::symlink(&image, &link).unwrap();
     let cache = scratch();
     for program in [&image, &link] {
-        let output = hostile(
-            program,
-            cache.path(),
-            &["a b", "", "$HOME", "--assimilate"],
-        );
+        let output = hostile(program, cache.path(), &["a b", "", "$HOME", "--assimilate"]);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(stdout(&output), "hello world a b  $HOME --assimilate\n");
     }
@@ -345,7 +345,11 @@ fn unusable_directories_fall_back_to_a_memfd() {
     let loader = ape::install(&dirs, None, "ape-loader-test-fallback", &bytes)
         .or_else(|| anonymous_executable(&bytes, "ape-loader-test-fallback"))
         .unwrap();
-    assert!(loader.starts_with("/proc/self/fd"), "got {}", loader.display());
+    assert!(
+        loader.starts_with("/proc/self/fd"),
+        "got {}",
+        loader.display()
+    );
     assert!(
         std::fs::read_dir(&shared).unwrap().next().is_none(),
         "nothing planted in a shared directory"
@@ -371,7 +375,10 @@ fn a_tampered_or_truncated_install_is_replaced() {
     let path = ape::install_in(dir.path(), &bytes, "ape-loader-t").expect("install");
     for bad in [&b"#!/bin/sh\nexit 66\n"[..], &bytes[..bytes.len() / 2]] {
         std::fs::write(&path, bad).unwrap();
-        assert_eq!(ape::install_in(dir.path(), &bytes, "ape-loader-t"), Some(path.clone()));
+        assert_eq!(
+            ape::install_in(dir.path(), &bytes, "ape-loader-t"),
+            Some(path.clone())
+        );
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         let output = run_loader(&path, &["repaired"]);
         assert_eq!(stdout(&output), "hello world repaired\n", "{output:?}");
@@ -395,7 +402,10 @@ fn concurrent_installs_converge_without_partial_files() {
         let handles: Vec<_> = (0..32)
             .map(|_| scope.spawn(|| ape::install_in(&cache, &bytes, "ape-loader-race")))
             .collect();
-        handles.into_iter().map(|handle| handle.join().unwrap()).collect()
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
     });
     assert!(paths
         .iter()

@@ -24,7 +24,8 @@ fn image(dir: &Path, loader: Option<&[u8]>) -> PathBuf {
     let offset = script(0).len();
     let path = dir.join("tool.com");
     let mut file = std::fs::File::create(&path).expect("create image");
-    file.write_all(script(offset).as_bytes()).expect("write prologue");
+    file.write_all(script(offset).as_bytes())
+        .expect("write prologue");
     file.write_all(&member).expect("write loader");
     drop(file);
     super::mark_executable(&path).expect("mark image executable");
@@ -112,15 +113,17 @@ fn a_refused_native_image_keeps_its_error() {
 async fn a_spec_with_a_cleared_environment_runs_through_the_shell() {
     let dir = scratch();
     let image = image(dir.path(), None);
-    let output = spawn_when_idle(crate::SpawnSpec::new(&image)
-        .arg("x")
-        .clear_env(true)
-        .stdout(crate::StreamMode::Piped))
-        .await
-        .expect("APE image launched")
-        .wait_with_output()
-        .await
-        .expect("reap");
+    let output = spawn_when_idle(
+        crate::SpawnSpec::new(&image)
+            .arg("x")
+            .clear_env(true)
+            .stdout(crate::StreamMode::Piped),
+    )
+    .await
+    .expect("APE image launched")
+    .wait_with_output()
+    .await
+    .expect("reap");
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"ape-ok:x|");
 }

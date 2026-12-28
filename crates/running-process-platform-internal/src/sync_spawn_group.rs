@@ -131,11 +131,12 @@ impl SpawnedInner {
 
     fn shutdown_with_deadline(&mut self, deadline: Instant) {
         let identity_owned = !self.retain_exit_identity || self.observe_owned_exit().is_ok();
-        let group_signaled = identity_owned && crate::platform::process::unix_signal_process_group(
-            self.pgid,
-            crate::platform::process::UnixSignalKind::Kill,
-        )
-        .is_ok();
+        let group_signaled = identity_owned
+            && crate::platform::process::unix_signal_process_group(
+                self.pgid,
+                crate::platform::process::UnixSignalKind::Kill,
+            )
+            .is_ok();
         let Some(mut child) = self.child.lock().expect("child mutex poisoned").take() else {
             return;
         };
@@ -280,18 +281,30 @@ pub fn spawn_sync(
 }
 
 #[cfg(feature = "independent-spawn")]
-pub(crate) fn spawn_sync_owned_daemon(command: &mut Command, stdio: crate::platform::process::SpawnStdio<'_>, environment: crate::platform::process::SyncEnvironment) -> io::Result<crate::platform::process::SpawnedChild> {
+pub(crate) fn spawn_sync_owned_daemon(
+    command: &mut Command,
+    stdio: crate::platform::process::SpawnStdio<'_>,
+    environment: crate::platform::process::SyncEnvironment,
+) -> io::Result<crate::platform::process::SpawnedChild> {
     spawn_sync_inner(command, stdio, environment, true)
 }
 
-fn spawn_sync_inner(command: &mut Command, stdio: crate::platform::process::SpawnStdio<'_>, environment: crate::platform::process::SyncEnvironment, detached: bool) -> io::Result<crate::platform::process::SpawnedChild> {
+fn spawn_sync_inner(
+    command: &mut Command,
+    stdio: crate::platform::process::SpawnStdio<'_>,
+    environment: crate::platform::process::SyncEnvironment,
+    detached: bool,
+) -> io::Result<crate::platform::process::SpawnedChild> {
     apply_environment(command, environment);
     command.stdin(slot_to_stdio(&stdio.stdin)?);
     command.stdout(slot_to_stdio(&stdio.stdout)?);
     command.stderr(slot_to_stdio(&stdio.stderr)?);
 
-    if detached { crate::platform::process::configure_sync_daemon_command(command)?; }
-    else { crate::platform::process::configure_sync_contained_command(command)?; }
+    if detached {
+        crate::platform::process::configure_sync_daemon_command(command)?;
+    } else {
+        crate::platform::process::configure_sync_contained_command(command)?;
+    }
 
     let mut child = crate::platform::ape::spawn_std(command, |command| command.spawn())?;
     let pid = child.id();
@@ -347,7 +360,10 @@ fn spawn_sync_inner(command: &mut Command, stdio: crate::platform::process::Spaw
         stderr,
         pid,
         inner: Box::new(SpawnedInner {
-            child, pgid, retain_exit_identity: false, drain_watcher_enabled,
+            child,
+            pgid,
+            retain_exit_identity: false,
+            drain_watcher_enabled,
         }),
     })
 }
@@ -527,10 +543,7 @@ mod tests {
         // the child to a background reaper. A test thread descheduled for a
         // poll interval or two observes more than one call, so the property
         // is "reaping has started", not "exactly one call so far".
-        assert!(
-            waits.load(Ordering::SeqCst) >= 1,
-            "fake wait never started"
-        );
+        assert!(waits.load(Ordering::SeqCst) >= 1, "fake wait never started");
 
         let child_mutex_available = child.try_lock().is_ok();
         release_wait(&wait_gate);

@@ -413,21 +413,35 @@ impl crate::platform::process::SpawnedChildControl for SpawnedInner {
 
     #[cfg(feature = "independent-spawn")]
     fn detach(&mut self) -> io::Result<()> {
-        let Some(job) = &self.job else { return Err(io::Error::other("owned job absent")); };
+        let Some(job) = &self.job else {
+            return Err(io::Error::other("owned job absent"));
+        };
         // SAFETY: this private job was created with only these two flags.
         // Clear KILL_ON_JOB_CLOSE while retaining breakaway policy at commit.
         let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
         // SAFETY: valid owned job and an initialized, correctly sized buffer.
-        if unsafe { SetInformationJobObject(job.as_raw(), JobObjectExtendedLimitInformation, (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), std::mem::size_of_val(&info) as u32) } == FALSE {
+        if unsafe {
+            SetInformationJobObject(
+                job.as_raw(),
+                JobObjectExtendedLimitInformation,
+                (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&info) as u32,
+            )
+        } == FALSE
+        {
             return Err(io::Error::last_os_error());
         }
         Ok(())
     }
     fn kill_tree(&mut self) -> io::Result<()> {
-        let Some(job) = &self.job else { return self.kill(); };
+        let Some(job) = &self.job else {
+            return self.kill();
+        };
         // SAFETY: the job handle is owned and remains open through termination.
-        if unsafe { winapi::um::jobapi2::TerminateJobObject(job.as_raw(), 1) } == FALSE { return Err(io::Error::last_os_error()); }
+        if unsafe { winapi::um::jobapi2::TerminateJobObject(job.as_raw(), 1) } == FALSE {
+            return Err(io::Error::last_os_error());
+        }
         Ok(())
     }
     fn kill(&mut self) -> io::Result<()> {
@@ -461,7 +475,10 @@ pub fn spawn_sync_daemon(
         &stdin,
         &stdout,
         &stderr,
-        CreateMode::Daemon { breakaway, suspended: false },
+        CreateMode::Daemon {
+            breakaway,
+            suspended: false,
+        },
         environment,
     )?;
     Ok(crate::platform::process::DaemonChild {
@@ -485,16 +502,35 @@ pub fn spawn_sync(
     stdio: crate::platform::process::SpawnStdio<'_>,
     environment: crate::platform::process::SyncEnvironment,
 ) -> io::Result<crate::platform::process::SpawnedChild> {
-    let mode = CreateMode::Contained { show_console: stdio.show_console };
+    let mode = CreateMode::Contained {
+        show_console: stdio.show_console,
+    };
     spawn_sync_owned(command, stdio, environment, mode)
 }
 
 #[cfg(feature = "independent-spawn")]
-pub(crate) fn spawn_sync_owned_daemon(command: &mut Command, stdio: crate::platform::process::SpawnStdio<'_>, environment: crate::platform::process::SyncEnvironment) -> io::Result<crate::platform::process::SpawnedChild> {
-    spawn_sync_owned(command, stdio, environment, CreateMode::Daemon { breakaway: false, suspended: true })
+pub(crate) fn spawn_sync_owned_daemon(
+    command: &mut Command,
+    stdio: crate::platform::process::SpawnStdio<'_>,
+    environment: crate::platform::process::SyncEnvironment,
+) -> io::Result<crate::platform::process::SpawnedChild> {
+    spawn_sync_owned(
+        command,
+        stdio,
+        environment,
+        CreateMode::Daemon {
+            breakaway: false,
+            suspended: true,
+        },
+    )
 }
 
-fn spawn_sync_owned(command: &mut Command, stdio: crate::platform::process::SpawnStdio<'_>, environment: crate::platform::process::SyncEnvironment, mode: CreateMode) -> io::Result<crate::platform::process::SpawnedChild> {
+fn spawn_sync_owned(
+    command: &mut Command,
+    stdio: crate::platform::process::SpawnStdio<'_>,
+    environment: crate::platform::process::SyncEnvironment,
+    mode: CreateMode,
+) -> io::Result<crate::platform::process::SpawnedChild> {
     let stdin_slot = resolve_slot(&stdio.stdin, SlotDir::Stdin)?;
     let stdout_slot = resolve_slot(&stdio.stdout, SlotDir::Stdout)?;
     let stderr_slot = resolve_slot(&stdio.stderr, SlotDir::Stderr)?;
@@ -515,7 +551,11 @@ fn spawn_sync_owned(command: &mut Command, stdio: crate::platform::process::Spaw
         Err(error) => {
             // SAFETY: these uniquely owned handles belong to our still-
             // suspended child; no user code has executed yet.
-            unsafe { TerminateProcess(process, 1); CloseHandle(thread); CloseHandle(process); }
+            unsafe {
+                TerminateProcess(process, 1);
+                CloseHandle(thread);
+                CloseHandle(process);
+            }
             return Err(error);
         }
     };
@@ -536,11 +576,17 @@ fn spawn_sync_owned(command: &mut Command, stdio: crate::platform::process::Spaw
     if resumed == u32::MAX {
         let error = io::Error::last_os_error();
         // SAFETY: on resume failure the child is still ours to terminate.
-        unsafe { TerminateProcess(process, 1); CloseHandle(thread); CloseHandle(process); }
+        unsafe {
+            TerminateProcess(process, 1);
+            CloseHandle(thread);
+            CloseHandle(process);
+        }
         return Err(error);
     }
     // SAFETY: the successfully resumed thread handle is no longer needed.
-    unsafe { CloseHandle(thread); }
+    unsafe {
+        CloseHandle(thread);
+    }
 
     // Convert the parent-side pipe ends, if any, into Rust ChildStdin
     // etc.  The kernel keeps duplicates of the child-side handles via
@@ -733,7 +779,10 @@ fn create_process_inner(
 
     let mut flags: DWORD = EXTENDED_STARTUPINFO_PRESENT;
     match mode {
-        CreateMode::Daemon { breakaway, suspended } => {
+        CreateMode::Daemon {
+            breakaway,
+            suspended,
+        } => {
             // Daemons are detached from every console and placed in a new
             // process group so Ctrl-C / Ctrl-Break delivered to the parent's
             // console group never reaches them. CREATE_NO_WINDOW can still
@@ -751,7 +800,9 @@ fn create_process_inner(
             // job must permit it via JOB_OBJECT_LIMIT_BREAKAWAY_OK, which
             // every job this crate creates now sets.
             flags = daemon_creation_flags(flags, breakaway);
-            if suspended { flags |= CREATE_SUSPENDED; }
+            if suspended {
+                flags |= CREATE_SUSPENDED;
+            }
         }
         CreateMode::Contained { show_console } => {
             // We need to assign to a Job Object before the child runs.
@@ -823,7 +874,13 @@ fn create_process_inner(
     // thread handle to the caller; the caller assigns to the Job Object
     // then resumes. For Daemon mode (not CREATE_SUSPENDED) the thread is
     // already running and we just close the thread handle here.
-    if matches!(mode, CreateMode::Daemon { suspended: false, .. }) {
+    if matches!(
+        mode,
+        CreateMode::Daemon {
+            suspended: false,
+            ..
+        }
+    ) {
         unsafe {
             CloseHandle(pi.hThread);
         }
@@ -989,16 +1046,18 @@ fn build_command_line<'a>(program: &OsStr, args: impl Iterator<Item = &'a OsStr>
     let is_cmd = std::path::Path::new(program)
         .file_name()
         .and_then(OsStr::to_str)
-        .is_some_and(|name| name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("cmd.exe"));
+        .is_some_and(|name| {
+            name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("cmd.exe")
+        });
     let args: Vec<Vec<u16>> = args.map(|arg| arg.encode_wide().collect()).collect();
-    let mut output = crate::windows_argv::quote_arg_wide(&program.encode_wide().collect::<Vec<_>>());
+    let mut output =
+        crate::windows_argv::quote_arg_wide(&program.encode_wide().collect::<Vec<_>>());
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
         output.push(b' ' as u16);
-        let script_switch = arg.len() == 2
-            && arg[0] == b'/' as u16
-            && matches!(arg[1], 0x43 | 0x63 | 0x4b | 0x6b);
+        let script_switch =
+            arg.len() == 2 && arg[0] == b'/' as u16 && matches!(arg[1], 0x43 | 0x63 | 0x4b | 0x6b);
         if is_cmd && script_switch {
             // cmd /C and /K interpret a script, not CRT-style argv. Preserve
             // the existing outer-quote policy while retaining raw UTF-16.
@@ -1031,7 +1090,11 @@ fn compare_env_names(left: &[u16], right: &[u16]) -> io::Result<std::cmp::Orderi
     // selects Windows' locale-independent, case-insensitive ordinal ordering.
     let result = unsafe {
         winapi::um::stringapiset::CompareStringOrdinal(
-            left.as_ptr(), left_len, right.as_ptr(), right_len, TRUE,
+            left.as_ptr(),
+            left_len,
+            right.as_ptr(),
+            right_len,
+            TRUE,
         )
     };
     match result {
@@ -1135,8 +1198,13 @@ mod tests {
             Ok(left.cmp(right))
         };
         for number in (0..1024).rev() {
-            update_env(&mut entries, format!("KEY_{number:04}").into(), Some("x".into()), &mut compare)
-                .unwrap();
+            update_env(
+                &mut entries,
+                format!("KEY_{number:04}").into(),
+                Some("x".into()),
+                &mut compare,
+            )
+            .unwrap();
         }
         assert_eq!(entries.len(), 1024);
         assert!(comparisons < 12_000, "too many comparisons: {comparisons}");

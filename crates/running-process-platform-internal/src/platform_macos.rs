@@ -1,10 +1,10 @@
 //! macOS implementation root for the process capability.
 #[cfg(feature = "independent-spawn")]
-#[path = "independent_spawn_unsupported.rs"]
-mod independent_spawn;
-#[cfg(feature = "independent-spawn")]
 #[path = "independent_broker_unsupported.rs"]
 mod independent_broker;
+#[cfg(feature = "independent-spawn")]
+#[path = "independent_spawn_unsupported.rs"]
+mod independent_spawn;
 #[cfg(feature = "independent-spawn")]
 pub use independent_broker::{run as independent_broker_run, spawn as independent_broker_spawn};
 #[cfg(feature = "independent-spawn")]
@@ -38,16 +38,15 @@ pub use resources::{
 };
 
 pub use autostart::{
-    register as autostart_register,
-    render_registration as autostart_render_registration,
+    register as autostart_register, render_registration as autostart_render_registration,
     unregister as autostart_unregister,
 };
 
 #[path = "platform_macos/process_inspect.rs"]
 pub(crate) mod process_inspect;
 pub use process_inspect::{
-    process_executable_path, process_force_kill, process_same_executable_path,
-    process_fault_code_name, process_signal_terminate, ProcessLiveness,
+    process_executable_path, process_fault_code_name, process_force_kill,
+    process_same_executable_path, process_signal_terminate, ProcessLiveness,
 };
 
 #[path = "platform_macos/loaded_images.rs"]
@@ -83,6 +82,7 @@ pub use process_owner_death::{
 
 #[path = "platform_macos/host.rs"]
 pub(crate) mod host;
+pub use host::login_environment_block as host_login_environment_block;
 pub use host::{
     boot_id as host_boot_id, current_process_privilege as host_current_process_privilege,
     environment_keys_are_case_insensitive as host_environment_keys_are_case_insensitive,
@@ -91,7 +91,6 @@ pub use host::{
     namespace_id as host_namespace_id, user_machine_identity as host_user_machine_identity,
     PrivilegedIdentity as HostPrivilegedIdentity,
 };
-pub use host::login_environment_block as host_login_environment_block;
 
 /// macOS has no control groups.
 pub fn host_process_cgroup() -> Option<io::Result<String>> {
@@ -103,41 +102,38 @@ pub fn host_process_cgroup() -> Option<io::Result<String>> {
 pub(crate) mod fs;
 #[cfg(feature = "fs")]
 pub use fs::{
-    create_private_file as fs_create_private_file,
-    is_link_handle as fs_is_link_handle, open_read_no_follow as fs_open_read_no_follow,
-    decode_path_bytes as fs_decode_path_bytes,
-    replace_file as fs_replace_file, sync_directory as fs_sync_directory,
-    user_config_dir as fs_user_config_dir,
-    user_data_dir as fs_user_data_dir, encode_path_bytes as fs_encode_path_bytes,
-    file_identity as fs_file_identity, is_lock_conflict as fs_is_lock_conflict,
-    open_lock_file as fs_open_lock_file, path_identity as fs_path_identity,
-    try_lock_exclusive as fs_try_lock_exclusive, unlock as fs_unlock,
+    create_private_file as fs_create_private_file, decode_path_bytes as fs_decode_path_bytes,
+    encode_path_bytes as fs_encode_path_bytes, file_identity as fs_file_identity,
+    is_link_handle as fs_is_link_handle, is_lock_conflict as fs_is_lock_conflict,
+    open_lock_file as fs_open_lock_file, open_read_no_follow as fs_open_read_no_follow,
+    path_identity as fs_path_identity, replace_file as fs_replace_file,
+    state_home_from_environment as fs_state_home_from_environment,
+    sync_directory as fs_sync_directory, try_lock_exclusive as fs_try_lock_exclusive,
+    unlock as fs_unlock, user_config_dir as fs_user_config_dir, user_data_dir as fs_user_data_dir,
     user_run_data_root as fs_user_run_data_root, user_runtime_dir as fs_user_runtime_dir,
     user_state_dir as fs_user_state_dir,
     user_state_dir_from_environment as fs_user_state_dir_from_environment,
-    state_home_from_environment as fs_state_home_from_environment,
     FileIdentity as FsFileIdentity,
 };
 
 #[path = "platform_macos/ape.rs"]
 pub(crate) mod ape;
-pub use ape::{
-    default_loader_dirs as ape_default_loader_dirs, is_exec_format_error as ape_is_exec_format_error,
-    is_executable as ape_is_executable, mark_executable as ape_mark_executable,
-    anonymous_executable as ape_anonymous_executable,
-    private_exec_dir as ape_private_exec_dir,
-    route_through_execvp as ape_route_through_execvp, APE_LOADER_HOST,
-    APE_EXECVP_SHELL_FALLBACK, APE_NEEDS_LOADER, APE_SHELL, APE_SYSTEM_LOADERS,
-};
 #[cfg(feature = "async-process")]
 pub use ape::route_tokio_through_execvp as ape_route_tokio_through_execvp;
+pub use ape::{
+    anonymous_executable as ape_anonymous_executable,
+    default_loader_dirs as ape_default_loader_dirs,
+    is_exec_format_error as ape_is_exec_format_error, is_executable as ape_is_executable,
+    mark_executable as ape_mark_executable, private_exec_dir as ape_private_exec_dir,
+    route_through_execvp as ape_route_through_execvp, APE_EXECVP_SHELL_FALLBACK, APE_LOADER_HOST,
+    APE_NEEDS_LOADER, APE_SHELL, APE_SYSTEM_LOADERS,
+};
 
 #[path = "platform_macos/executable.rs"]
 pub(crate) mod executable;
 pub use executable::{
     file_name as executable_file_name,
-    sibling_of_current_image as executable_sibling_of_current_image,
-    EXECUTABLE_EXTENSION,
+    sibling_of_current_image as executable_sibling_of_current_image, EXECUTABLE_EXTENSION,
 };
 
 #[cfg(feature = "ipc")]
@@ -148,11 +144,11 @@ pub(crate) mod ipc;
 mod ipc_private_dir;
 #[cfg(feature = "ipc")]
 pub use ipc::{
-    current_user_id as ipc_current_user_id, Endpoint as IpcEndpoint,
+    current_user_id as ipc_current_user_id,
     endpoint_is_filesystem_backed as ipc_endpoint_is_filesystem_backed,
     handoff_transport_available as ipc_handoff_transport_available,
     nonblocking_zero_read_is_pending as ipc_nonblocking_zero_read_is_pending,
-    select_endpoint_address as ipc_select_endpoint_address,
+    select_endpoint_address as ipc_select_endpoint_address, Endpoint as IpcEndpoint,
     InheritedListener as IpcInheritedListener, Listener as IpcListener,
     ListenerNonblockingMode as IpcListenerNonblockingMode, PeerIdentity as IpcPeerIdentity,
     PeerIdentitySource as IpcPeerIdentitySource, Stream as IpcStream,
@@ -188,8 +184,13 @@ pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::
         hash.update(b"running-process:path-scoped-socket:v1\0");
         hash.update(bare_name.as_bytes());
         let mut leaf = String::with_capacity(32);
-        for byte in hash.finalize().as_bytes().iter().take(16) { let _ = write!(leaf, "{byte:02x}"); }
-        return Ok(PathBuf::from("/tmp").join(format!(".rp-path-{leaf}.sock")).to_string_lossy().into_owned());
+        for byte in hash.finalize().as_bytes().iter().take(16) {
+            let _ = write!(leaf, "{byte:02x}");
+        }
+        return Ok(PathBuf::from("/tmp")
+            .join(format!(".rp-path-{leaf}.sock"))
+            .to_string_lossy()
+            .into_owned());
     }
     Ok(ipc_component_endpoint_path("broker-v2", bare_name))
 }
@@ -244,7 +245,9 @@ fn component_runtime_dir_in(
 ) -> std::path::PathBuf {
     use std::path::PathBuf;
 
-    let root = tmpdir.map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+    let root = tmpdir
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
     root.join(format!(".rp-{uid}-{component}"))
 }
 
@@ -273,7 +276,8 @@ pub fn ipc_endpoint_name_limit() -> crate::platform::ipc::EndpointNameLimit {
 fn broker_v1_socket_dir() -> std::path::PathBuf {
     use std::path::PathBuf;
 
-    let root = crate::env_vars::TMPDIR.os()
+    let root = crate::env_vars::TMPDIR
+        .os()
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"));
     root.join(format!(".rp-{}", unsafe { libc::getuid() }))
@@ -356,9 +360,9 @@ pub mod terminal;
 #[cfg(feature = "terminal-graphics")]
 #[path = "platform_macos/terminal_graphics.rs"]
 mod terminal_graphics;
+pub use crate::platform::terminal_input;
 #[cfg(feature = "terminal-graphics")]
 pub use terminal_graphics::active_graphics_probe;
-pub use crate::platform::terminal_input;
 
 #[cfg(feature = "window-icon")]
 #[path = "platform_macos/window_icon.rs"]
@@ -492,25 +496,50 @@ pub fn start_exact_trace(
 }
 
 #[derive(Default)]
-pub struct CaptureCancellation { wakers: Mutex<CaptureWakers> }
+pub struct CaptureCancellation {
+    wakers: Mutex<CaptureWakers>,
+}
 #[derive(Default)]
-struct CaptureWakers { stdout: Option<UnixStream>, stderr: Option<UnixStream> }
-struct CancelableCaptureReader<R> { reader: R, wake_reader: UnixStream }
+struct CaptureWakers {
+    stdout: Option<UnixStream>,
+    stderr: Option<UnixStream>,
+}
+struct CancelableCaptureReader<R> {
+    reader: R,
+    wake_reader: UnixStream,
+}
 impl<R: Read + AsRawFd> Read for CancelableCaptureReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() { return Ok(0); }
+        if buf.is_empty() {
+            return Ok(0);
+        }
         loop {
             let mut fds = [
-                libc::pollfd { fd: self.reader.as_raw_fd(), events: libc::POLLIN | libc::POLLHUP | libc::POLLERR, revents: 0 },
-                libc::pollfd { fd: self.wake_reader.as_raw_fd(), events: libc::POLLIN | libc::POLLHUP | libc::POLLERR, revents: 0 },
+                libc::pollfd {
+                    fd: self.reader.as_raw_fd(),
+                    events: libc::POLLIN | libc::POLLHUP | libc::POLLERR,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: self.wake_reader.as_raw_fd(),
+                    events: libc::POLLIN | libc::POLLHUP | libc::POLLERR,
+                    revents: 0,
+                },
             ];
             // SAFETY: both descriptors remain owned by this reader for the call.
             if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) } < 0 {
                 let error = io::Error::last_os_error();
-                if error.kind() == io::ErrorKind::Interrupted { continue; }
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
                 return Err(error);
             }
-            if fds[1].revents != 0 { return Err(io::Error::new(io::ErrorKind::Interrupted, "capture reader cancelled")); }
+            if fds[1].revents != 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "capture reader cancelled",
+                ));
+            }
             if fds[0].revents != 0 {
                 match self.reader.read(buf) {
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
@@ -520,21 +549,48 @@ impl<R: Read + AsRawFd> Read for CancelableCaptureReader<R> {
         }
     }
 }
-pub fn prepare_capture_reader<R>(reader: R, cancellation: &CaptureCancellation, stream: crate::platform::process::CaptureStream) -> io::Result<Box<dyn Read + Send>>
-where R: Read + AsRawFd + Send + 'static {
+pub fn prepare_capture_reader<R>(
+    reader: R,
+    cancellation: &CaptureCancellation,
+    stream: crate::platform::process::CaptureStream,
+) -> io::Result<Box<dyn Read + Send>>
+where
+    R: Read + AsRawFd + Send + 'static,
+{
     set_nonblocking(reader.as_raw_fd())?;
     let (wake_reader, wake_writer) = UnixStream::pair()?;
     wake_writer.set_nonblocking(true)?;
-    let mut wakers = cancellation.wakers.lock().expect("capture wakers mutex poisoned");
-    match stream { crate::platform::process::CaptureStream::Stdout => wakers.stdout = Some(wake_writer), crate::platform::process::CaptureStream::Stderr => wakers.stderr = Some(wake_writer) }
-    Ok(Box::new(CancelableCaptureReader { reader, wake_reader }))
+    let mut wakers = cancellation
+        .wakers
+        .lock()
+        .expect("capture wakers mutex poisoned");
+    match stream {
+        crate::platform::process::CaptureStream::Stdout => wakers.stdout = Some(wake_writer),
+        crate::platform::process::CaptureStream::Stderr => wakers.stderr = Some(wake_writer),
+    }
+    Ok(Box::new(CancelableCaptureReader {
+        reader,
+        wake_reader,
+    }))
 }
-pub fn capture_reader_done(cancellation: &CaptureCancellation, stream: crate::platform::process::CaptureStream) {
-    let mut wakers = cancellation.wakers.lock().expect("capture wakers mutex poisoned");
-    match stream { crate::platform::process::CaptureStream::Stdout => wakers.stdout = None, crate::platform::process::CaptureStream::Stderr => wakers.stderr = None }
+pub fn capture_reader_done(
+    cancellation: &CaptureCancellation,
+    stream: crate::platform::process::CaptureStream,
+) {
+    let mut wakers = cancellation
+        .wakers
+        .lock()
+        .expect("capture wakers mutex poisoned");
+    match stream {
+        crate::platform::process::CaptureStream::Stdout => wakers.stdout = None,
+        crate::platform::process::CaptureStream::Stderr => wakers.stderr = None,
+    }
 }
 pub fn cancel_capture_reader(cancellation: &CaptureCancellation) {
-    let wakers = cancellation.wakers.lock().expect("capture wakers mutex poisoned");
+    let wakers = cancellation
+        .wakers
+        .lock()
+        .expect("capture wakers mutex poisoned");
     let byte = [1_u8; 1];
     for writer in [&wakers.stdout, &wakers.stderr].into_iter().flatten() {
         // SAFETY: the stored wake socket stays alive while the mutex is held.
@@ -544,9 +600,13 @@ pub fn cancel_capture_reader(cancellation: &CaptureCancellation) {
 fn set_nonblocking(fd: RawFd) -> io::Result<()> {
     // SAFETY: `fd` is borrowed from a live reader for both calls.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    if flags < 0 { return Err(io::Error::last_os_error()); }
+    if flags < 0 {
+        return Err(io::Error::last_os_error());
+    }
     // SAFETY: `fd` is borrowed from a live reader for both calls.
-    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 { return Err(io::Error::last_os_error()); }
+    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
     Ok(())
 }
 
@@ -568,7 +628,9 @@ pub fn kill_tree(pid: u32, timeout: std::time::Duration) -> io::Result<u32> {
 
 pub fn exit_code(status: std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
-    status.code().unwrap_or_else(|| -status.signal().unwrap_or(1))
+    status
+        .code()
+        .unwrap_or_else(|| -status.signal().unwrap_or(1))
 }
 
 /// The signal that terminated `status`'s process, if it died from one.
@@ -579,7 +641,9 @@ pub fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
 
 pub fn set_process_name(name: &str) {
     let c_name = std::ffi::CString::new(name).unwrap_or_default();
-    unsafe { libc::pthread_setname_np(c_name.as_ptr()); }
+    unsafe {
+        libc::pthread_setname_np(c_name.as_ptr());
+    }
 }
 
 pub fn configure_trampoline_command(_command: &mut std::process::Command) {}
@@ -643,7 +707,9 @@ fn configure_process_command_inner(
 
 pub fn trampoline_exit_code(status: std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
-    status.signal().map_or_else(|| status.code().unwrap_or(1), |signal| 128 + signal)
+    status
+        .signal()
+        .map_or_else(|| status.code().unwrap_or(1), |signal| 128 + signal)
 }
 
 /// Request a graceful shutdown for a child-owned POSIX process group.
@@ -722,24 +788,37 @@ pub unsafe fn unix_mark_extra_fds_close_on_exec() {
         let dir_fd = libc::dirfd(dir);
         loop {
             let entry = libc::readdir(dir);
-            if entry.is_null() { break; }
+            if entry.is_null() {
+                break;
+            }
             let mut fd: libc::c_int = 0;
             let mut cursor = (*entry).d_name.as_ptr();
             let mut numeric = false;
             while *cursor != 0 {
                 let byte = *cursor as u8;
-                if !byte.is_ascii_digit() { numeric = false; break; }
+                if !byte.is_ascii_digit() {
+                    numeric = false;
+                    break;
+                }
                 fd = fd * 10 + (byte - b'0') as libc::c_int;
                 cursor = cursor.add(1);
                 numeric = true;
             }
-            if numeric && fd > 2 && fd != dir_fd { set_cloexec(fd); }
+            if numeric && fd > 2 && fd != dir_fd {
+                set_cloexec(fd);
+            }
         }
         libc::closedir(dir);
         return;
     }
     let maximum = libc::sysconf(libc::_SC_OPEN_MAX);
-    for fd in 3..if maximum < 0 { 4096 } else { maximum as libc::c_int } { set_cloexec(fd); }
+    for fd in 3..if maximum < 0 {
+        4096
+    } else {
+        maximum as libc::c_int
+    } {
+        set_cloexec(fd);
+    }
 }
 
 pub fn configure_sync_daemon_command(command: &mut std::process::Command) -> io::Result<()> {
@@ -786,7 +865,9 @@ pub fn configure_sync_contained_command(command: &mut std::process::Command) -> 
     use std::os::unix::process::CommandExt;
     unsafe {
         command.pre_exec(|| {
-            if libc::setpgid(0, 0) == -1 { return Err(io::Error::last_os_error()); }
+            if libc::setpgid(0, 0) == -1 {
+                return Err(io::Error::last_os_error());
+            }
             unix_mark_extra_fds_close_on_exec();
             Ok(())
         });
@@ -794,16 +875,27 @@ pub fn configure_sync_contained_command(command: &mut std::process::Command) -> 
     Ok(())
 }
 
-pub fn parent_has_console() -> bool { false }
+pub fn parent_has_console() -> bool {
+    false
+}
 
-pub fn sync_child_native_handle(_child: &std::process::Child) -> usize { 0 }
+pub fn sync_child_native_handle(_child: &std::process::Child) -> usize {
+    0
+}
 
 unsafe fn set_cloexec(fd: libc::c_int) {
     let flags = libc::fcntl(fd, libc::F_GETFD);
-    if flags != -1 { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC); }
+    if flags != -1 {
+        libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+    }
 }
-pub fn observer_backend(scope: crate::platform::process::ObserverScope, category: crate::platform::process::ObserverCategory) -> crate::platform::process::ObserverBackend {
-    use crate::platform::process::{ObserverBackend as B, ObserverCategory as C, ObserverScope as S, ObserverSupport as P};
+pub fn observer_backend(
+    scope: crate::platform::process::ObserverScope,
+    category: crate::platform::process::ObserverCategory,
+) -> crate::platform::process::ObserverBackend {
+    use crate::platform::process::{
+        ObserverBackend as B, ObserverCategory as C, ObserverScope as S, ObserverSupport as P,
+    };
     match (scope, category) {
         (S::SystemWide, C::File) => B { support:P::Unavailable, backend:"kqueue", reason:"Phase 3: macOS kqueue/EndpointSecurity file backend not yet implemented (entitlement-gated)" },
         (S::SystemWide, C::Network) | (S::SystemWide, C::Process) => B { support:P::Unavailable, backend:"endpoint-security", reason:"Phase 3: macOS EndpointSecurity backend not yet implemented (entitlement-gated)" },
@@ -814,10 +906,21 @@ pub fn observer_backend(scope: crate::platform::process::ObserverScope, category
 }
 
 pub fn unix_set_priority(pid: u32, nice: i32) -> io::Result<()> {
-    if unsafe { libc::setpriority(libc::PRIO_PROCESS, pid, nice) } == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+    if unsafe { libc::setpriority(libc::PRIO_PROCESS, pid, nice) } == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
-pub fn unix_signal_process(pid: u32, signal: crate::platform::process::UnixSignalKind) -> io::Result<()> {
-    if unsafe { libc::kill(pid as i32, unix_signal_raw(signal)) } == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+pub fn unix_signal_process(
+    pid: u32,
+    signal: crate::platform::process::UnixSignalKind,
+) -> io::Result<()> {
+    if unsafe { libc::kill(pid as i32, unix_signal_raw(signal)) } == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 pub(crate) fn observe_owned_child_exit(pid: i32) -> io::Result<Option<i32>> {
     // SAFETY: siginfo_t is a C output record; zero initializes the no-event PID.
@@ -841,7 +944,11 @@ pub(crate) fn observe_owned_child_exit(pid: i32) -> io::Result<Option<i32>> {
     }
     // SAFETY: a nonzero child PID identifies the initialized exit-status union.
     let status = unsafe { info.si_status() };
-    Ok(Some(if info.si_code == libc::CLD_EXITED { status } else { -status }))
+    Ok(Some(if info.si_code == libc::CLD_EXITED {
+        status
+    } else {
+        -status
+    }))
 }
 
 /// Apply a process priority expressed as a Unix nice value.
@@ -853,7 +960,11 @@ pub fn apply_process_priority(pid: u32, nice: i32) -> io::Result<()> {
 ///
 /// Unix sends SIGINT to the process, or to its group when the child leads one.
 /// `creationflags` only matters on Windows and is ignored here.
-pub fn send_interrupt(pid: u32, _creationflags: Option<u32>, create_process_group: bool) -> io::Result<()> {
+pub fn send_interrupt(
+    pid: u32,
+    _creationflags: Option<u32>,
+    create_process_group: bool,
+) -> io::Result<()> {
     use crate::platform::process::UnixSignalKind;
     if create_process_group {
         unix_signal_process_group(pid as i32, UnixSignalKind::Interrupt)
@@ -861,11 +972,22 @@ pub fn send_interrupt(pid: u32, _creationflags: Option<u32>, create_process_grou
         unix_signal_process(pid, UnixSignalKind::Interrupt)
     }
 }
-pub fn unix_signal_process_group(pid: i32, signal: crate::platform::process::UnixSignalKind) -> io::Result<()> {
-    if unsafe { libc::killpg(pid, unix_signal_raw(signal)) } == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+pub fn unix_signal_process_group(
+    pid: i32,
+    signal: crate::platform::process::UnixSignalKind,
+) -> io::Result<()> {
+    if unsafe { libc::killpg(pid, unix_signal_raw(signal)) } == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 pub fn unix_signal_raw(signal: crate::platform::process::UnixSignalKind) -> i32 {
-    match signal { crate::platform::process::UnixSignalKind::Interrupt => libc::SIGINT, crate::platform::process::UnixSignalKind::Terminate => libc::SIGTERM, crate::platform::process::UnixSignalKind::Kill => libc::SIGKILL }
+    match signal {
+        crate::platform::process::UnixSignalKind::Interrupt => libc::SIGINT,
+        crate::platform::process::UnixSignalKind::Terminate => libc::SIGTERM,
+        crate::platform::process::UnixSignalKind::Kill => libc::SIGKILL,
+    }
 }
 
 #[cfg(feature = "async-process")]
@@ -880,10 +1002,7 @@ pub fn configure_compat_tokio_command(
 /// Nothing to do on this host: the kqueue supervisor is installed in `pre_exec`, before the child
 /// ever runs, so nothing remains to do once it has.
 #[cfg(feature = "async-process")]
-pub fn after_compat_tokio_spawn(
-    _child: &Child,
-    _kill_when_owner_dies: bool,
-) -> io::Result<()> {
+pub fn after_compat_tokio_spawn(_child: &Child, _kill_when_owner_dies: bool) -> io::Result<()> {
     Ok(())
 }
 
@@ -1068,10 +1187,7 @@ fn read_supervisor_status(fd: libc::c_int) -> io::Result<()> {
     }
 }
 
-fn owner_death_supervisor(
-    owner_pid: libc::pid_t,
-    handshake_fd: libc::c_int,
-) -> ! {
+fn owner_death_supervisor(owner_pid: libc::pid_t, handshake_fd: libc::c_int) -> ! {
     let target_pid = unsafe { libc::getppid() };
     if let Err(error) = close_supervisor_fds(handshake_fd) {
         report_supervisor_status(handshake_fd, error);
@@ -1083,10 +1199,33 @@ fn owner_death_supervisor(
         unsafe { libc::_exit(127) };
     }
     let mut watches = [
-        libc::kevent { ident: owner_pid as libc::uintptr_t, filter: libc::EVFILT_PROC, flags: libc::EV_ADD | libc::EV_ONESHOT, fflags: libc::NOTE_EXIT, data: 0, udata: std::ptr::null_mut() },
-        libc::kevent { ident: target_pid as libc::uintptr_t, filter: libc::EVFILT_PROC, flags: libc::EV_ADD | libc::EV_ONESHOT, fflags: libc::NOTE_EXIT, data: 0, udata: std::ptr::null_mut() },
+        libc::kevent {
+            ident: owner_pid as libc::uintptr_t,
+            filter: libc::EVFILT_PROC,
+            flags: libc::EV_ADD | libc::EV_ONESHOT,
+            fflags: libc::NOTE_EXIT,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        },
+        libc::kevent {
+            ident: target_pid as libc::uintptr_t,
+            filter: libc::EVFILT_PROC,
+            flags: libc::EV_ADD | libc::EV_ONESHOT,
+            fflags: libc::NOTE_EXIT,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        },
     ];
-    let registered = unsafe { libc::kevent(queue, watches.as_mut_ptr(), watches.len() as i32, std::ptr::null_mut(), 0, std::ptr::null()) };
+    let registered = unsafe {
+        libc::kevent(
+            queue,
+            watches.as_mut_ptr(),
+            watches.len() as i32,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+        )
+    };
     if registered < 0 {
         report_supervisor_status(handshake_fd, last_errno());
         unsafe {
@@ -1106,16 +1245,36 @@ fn owner_death_supervisor(
 
     let mut events = [unsafe { std::mem::zeroed::<libc::kevent>() }];
     loop {
-        let count = unsafe { libc::kevent(queue, std::ptr::null(), 0, events.as_mut_ptr(), 1, std::ptr::null()) };
+        let count = unsafe {
+            libc::kevent(
+                queue,
+                std::ptr::null(),
+                0,
+                events.as_mut_ptr(),
+                1,
+                std::ptr::null(),
+            )
+        };
         if count <= 0 {
-            if count < 0 && last_errno() == libc::EINTR { continue; }
-            unsafe { libc::kill(target_pid, libc::SIGKILL); }
+            if count < 0 && last_errno() == libc::EINTR {
+                continue;
+            }
+            unsafe {
+                libc::kill(target_pid, libc::SIGKILL);
+            }
             break;
         }
-        if events[0].ident == owner_pid as libc::uintptr_t { unsafe { libc::kill(target_pid, libc::SIGKILL); } }
+        if events[0].ident == owner_pid as libc::uintptr_t {
+            unsafe {
+                libc::kill(target_pid, libc::SIGKILL);
+            }
+        }
         break;
     }
-    unsafe { libc::close(queue); libc::_exit(0); }
+    unsafe {
+        libc::close(queue);
+        libc::_exit(0);
+    }
 }
 
 fn close_supervisor_fds(handshake_fd: libc::c_int) -> Result<(), libc::c_int> {
@@ -1180,13 +1339,8 @@ fn report_supervisor_status(fd: libc::c_int, status: libc::c_int) {
     let bytes = status.to_ne_bytes();
     let mut offset = 0;
     while offset < bytes.len() {
-        let written = unsafe {
-            libc::write(
-                fd,
-                bytes[offset..].as_ptr().cast(),
-                bytes.len() - offset,
-            )
-        };
+        let written =
+            unsafe { libc::write(fd, bytes[offset..].as_ptr().cast(), bytes.len() - offset) };
         if written > 0 {
             offset += written as usize;
         } else if written < 0 && last_errno() == libc::EINTR {
@@ -1201,14 +1355,31 @@ fn last_errno() -> libc::c_int {
     unsafe { *libc::__error() }
 }
 
-pub(crate) fn validate_spawn_argv_platform(_argv: &[std::ffi::OsString], _cwd: Option<&std::path::Path>, _env: Option<&[(std::ffi::OsString, std::ffi::OsString)]>) -> std::io::Result<()> { Ok(()) }
+pub(crate) fn validate_spawn_argv_platform(
+    _argv: &[std::ffi::OsString],
+    _cwd: Option<&std::path::Path>,
+    _env: Option<&[(std::ffi::OsString, std::ffi::OsString)]>,
+) -> std::io::Result<()> {
+    Ok(())
+}
 
-pub(crate) fn prepare_argv_stdio(stdio: crate::platform::process::SpawnStdio<'_>) -> crate::platform::process::SpawnStdio<'_> {
-    crate::platform::process::SpawnStdio { drain_timeout: None, ..stdio }
+pub(crate) fn prepare_argv_stdio(
+    stdio: crate::platform::process::SpawnStdio<'_>,
+) -> crate::platform::process::SpawnStdio<'_> {
+    crate::platform::process::SpawnStdio {
+        drain_timeout: None,
+        ..stdio
+    }
 }
 
 #[cfg(feature = "independent-spawn")]
-pub(crate) fn independent_exit_code(code: i32) -> i32 { if code < 0 { 128 - code } else { code } }
+pub(crate) fn independent_exit_code(code: i32) -> i32 {
+    if code < 0 {
+        128 - code
+    } else {
+        code
+    }
+}
 
 #[cfg(all(test, feature = "async-process"))]
 #[path = "platform_macos_tests.rs"]
@@ -1216,9 +1387,9 @@ mod tests;
 
 #[path = "sync_spawn_group.rs"]
 mod sync_spawn;
-pub use sync_spawn::{spawn_sync, spawn_sync_daemon, spawn_sync_daemon_with_inheritance};
 #[cfg(feature = "independent-spawn")]
 pub(crate) use sync_spawn::spawn_sync_owned_daemon;
+pub use sync_spawn::{spawn_sync, spawn_sync_daemon, spawn_sync_daemon_with_inheritance};
 
 #[cfg(all(test, feature = "ipc"))]
 mod endpoint_naming_tests {
@@ -1272,7 +1443,6 @@ mod endpoint_naming_tests {
         let lowered = ipc_endpoint_scope_bytes(std::path::Path::new("/usr/local/bin/broker"));
         assert_ne!(bytes, lowered, "case must remain significant");
     }
-
 }
 
 /// Replace this process's image with `command`.

@@ -317,129 +317,123 @@ fn trace_loop(
                         (&raw mut child_pid) as usize,
                     ) {
                         Ok(_) => {
-                        let child_pid = child_pid as u32;
-                        let process_leader = if matches!(
-                            ptrace_event,
-                            libc::PTRACE_EVENT_FORK | libc::PTRACE_EVENT_VFORK
-                        ) {
-                            true
-                        } else {
-                            match thread_group_id(child_pid) {
-                                Some(thread_group) => thread_group == child_pid,
-                                None => {
-                                    // The auto-attached child is stopped but
-                                    // cannot safely be classified as a thread
-                                    // or process. Include it in fatal cleanup;
-                                    // defaulting to a thread would later hide
-                                    // process-leader ECHILD as a stale TID.
-                                    tracees.insert(
-                                        child_pid,
-                                        Tracee {
-                                            parent_pid: None,
-                                            parent_start_key: None,
-                                            start_key: process_start_key(child_pid),
-                                            process_leader: true,
-                                            executable: None,
-                                            argv: None,
-                                            origin: None,
-                                        },
-                                    );
-                                    abort_runtime_trace(
-                                        &mut child,
-                                        &shared,
-                                        &emit,
-                                        sequence,
-                                        child_pid,
-                                        tracees.get(&child_pid),
-                                        &tracees,
-                                        "cannot classify PTRACE_EVENT_CLONE child".to_owned(),
-                                    );
-                                    complete();
-                                    return;
+                            let child_pid = child_pid as u32;
+                            let process_leader = if matches!(
+                                ptrace_event,
+                                libc::PTRACE_EVENT_FORK | libc::PTRACE_EVENT_VFORK
+                            ) {
+                                true
+                            } else {
+                                match thread_group_id(child_pid) {
+                                    Some(thread_group) => thread_group == child_pid,
+                                    None => {
+                                        // The auto-attached child is stopped but
+                                        // cannot safely be classified as a thread
+                                        // or process. Include it in fatal cleanup;
+                                        // defaulting to a thread would later hide
+                                        // process-leader ECHILD as a stale TID.
+                                        tracees.insert(
+                                            child_pid,
+                                            Tracee {
+                                                parent_pid: None,
+                                                parent_start_key: None,
+                                                start_key: process_start_key(child_pid),
+                                                process_leader: true,
+                                                executable: None,
+                                                argv: None,
+                                                origin: None,
+                                            },
+                                        );
+                                        abort_runtime_trace(
+                                            &mut child,
+                                            &shared,
+                                            &emit,
+                                            sequence,
+                                            child_pid,
+                                            tracees.get(&child_pid),
+                                            &tracees,
+                                            "cannot classify PTRACE_EVENT_CLONE child".to_owned(),
+                                        );
+                                        complete();
+                                        return;
+                                    }
                                 }
+                            };
+                            let parent_pid =
+                                process_leader.then(|| thread_group_id(pid).unwrap_or(pid));
+                            let tracee = Tracee {
+                                parent_pid,
+                                parent_start_key: parent_pid.and_then(process_start_key),
+                                start_key: process_start_key(child_pid),
+                                process_leader,
+                                executable: None,
+                                argv: None,
+                                origin: process_leader.then(|| capture_origin(pid)),
+                            };
+                            let spawn_event = process_leader.then(|| {
+                                event_for(sequence, child_pid, &tracee, ExactTraceEventKind::Spawn)
+                            });
+                            tracees.insert(child_pid, tracee);
+                            if let Err(error) = ptrace_value(libc::PTRACE_CONT, pid, 0, 0) {
+                                abort_runtime_trace(
+                                    &mut child,
+                                    &shared,
+                                    &emit,
+                                    sequence,
+                                    pid,
+                                    tracees.get(&pid),
+                                    &tracees,
+                                    format!("continue spawning tracee: {error}"),
+                                );
+                                complete();
+                                return;
                             }
-                        };
-                        let parent_pid =
-                            process_leader.then(|| thread_group_id(pid).unwrap_or(pid));
-                        let tracee = Tracee {
-                            parent_pid,
-                            parent_start_key: parent_pid.and_then(process_start_key),
-                            start_key: process_start_key(child_pid),
-                            process_leader,
-                            executable: None,
-                            argv: None,
-                            origin: process_leader.then(|| capture_origin(pid)),
-                        };
-                        let spawn_event = process_leader.then(|| {
-                            event_for(
-                                sequence,
-                                child_pid,
-                                &tracee,
-                                ExactTraceEventKind::Spawn,
-                            )
-                        });
-                        tracees.insert(child_pid, tracee);
-                        if let Err(error) = ptrace_value(libc::PTRACE_CONT, pid, 0, 0) {
-                            abort_runtime_trace(
-                                &mut child,
-                                &shared,
-                                &emit,
-                                sequence,
-                                pid,
-                                tracees.get(&pid),
-                                &tracees,
-                                format!("continue spawning tracee: {error}"),
-                            );
-                            complete();
-                            return;
-                        }
-                        let mut child_status = 0;
-                        // SAFETY: the kernel has just reported this auto-attached
-                        // child and guarantees an initial ptrace stop. This
-                        // supervisor thread is its tracer and owns the wait.
-                        let waited = unsafe {
-                            libc::waitpid(
-                                child_pid as libc::pid_t,
-                                &mut child_status,
-                                libc::__WALL,
-                            )
-                        };
-                        if waited != child_pid as libc::pid_t
-                            || !libc::WIFSTOPPED(child_status)
-                        {
-                            abort_runtime_trace(
-                                &mut child,
-                                &shared,
-                                &emit,
-                                sequence,
-                                child_pid,
-                                tracees.get(&child_pid),
-                                &tracees,
-                                "new tracee did not reach its initial stop".to_owned(),
-                            );
-                            complete();
-                            return;
-                        }
-                        if let Err(error) = ptrace_value(libc::PTRACE_CONT, child_pid, 0, 0) {
-                            abort_runtime_trace(
-                                &mut child,
-                                &shared,
-                                &emit,
-                                sequence,
-                                child_pid,
-                                tracees.get(&child_pid),
-                                &tracees,
-                                format!("continue new tracee: {error}"),
-                            );
-                            complete();
-                            return;
-                        }
-                        // Both stopped tasks are running before delivery can do
-                        // any file I/O or deferred-symbolization queueing.
-                        if let Some(spawn_event) = spawn_event {
-                            emit(spawn_event);
-                            sequence += 1;
-                        }
+                            let mut child_status = 0;
+                            // SAFETY: the kernel has just reported this auto-attached
+                            // child and guarantees an initial ptrace stop. This
+                            // supervisor thread is its tracer and owns the wait.
+                            let waited = unsafe {
+                                libc::waitpid(
+                                    child_pid as libc::pid_t,
+                                    &mut child_status,
+                                    libc::__WALL,
+                                )
+                            };
+                            if waited != child_pid as libc::pid_t || !libc::WIFSTOPPED(child_status)
+                            {
+                                abort_runtime_trace(
+                                    &mut child,
+                                    &shared,
+                                    &emit,
+                                    sequence,
+                                    child_pid,
+                                    tracees.get(&child_pid),
+                                    &tracees,
+                                    "new tracee did not reach its initial stop".to_owned(),
+                                );
+                                complete();
+                                return;
+                            }
+                            if let Err(error) = ptrace_value(libc::PTRACE_CONT, child_pid, 0, 0) {
+                                abort_runtime_trace(
+                                    &mut child,
+                                    &shared,
+                                    &emit,
+                                    sequence,
+                                    child_pid,
+                                    tracees.get(&child_pid),
+                                    &tracees,
+                                    format!("continue new tracee: {error}"),
+                                );
+                                complete();
+                                return;
+                            }
+                            // Both stopped tasks are running before delivery can do
+                            // any file I/O or deferred-symbolization queueing.
+                            if let Some(spawn_event) = spawn_event {
+                                emit(spawn_event);
+                                sequence += 1;
+                            }
                         }
                         Err(error) => {
                             abort_runtime_trace(
@@ -503,13 +497,8 @@ fn trace_loop(
                     }
                 }
                 _ => {
-                    let forwarded = if signal == libc::SIGTRAP {
-                        0
-                    } else {
-                        signal
-                    };
-                    if let Err(error) =
-                        ptrace_value(libc::PTRACE_CONT, pid, 0, forwarded as usize)
+                    let forwarded = if signal == libc::SIGTRAP { 0 } else { signal };
+                    if let Err(error) = ptrace_value(libc::PTRACE_CONT, pid, 0, forwarded as usize)
                     {
                         abort_runtime_trace(
                             &mut child,
@@ -598,12 +587,19 @@ fn abort_runtime_trace(
         // an unserviced ptrace stop that can wedge indefinitely.
         unsafe {
             libc::kill(tracee_pid as libc::pid_t, libc::SIGKILL);
-            libc::waitpid(tracee_pid as libc::pid_t, std::ptr::null_mut(), libc::__WALL);
+            libc::waitpid(
+                tracee_pid as libc::pid_t,
+                std::ptr::null_mut(),
+                libc::__WALL,
+            );
         }
     }
     let _ = child.kill();
     let _ = child.wait();
-    let mut state = shared.state.lock().unwrap_or_else(|error| error.into_inner());
+    let mut state = shared
+        .state
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     state.tracer_error = Some(reason);
     state.done = true;
     shared.wake.notify_all();
@@ -642,9 +638,8 @@ fn capture_origin(thread_id: u32) -> TraceOriginArtifact {
         // SAFETY: local points to the owned `stack` allocation for its full
         // lifetime; remote is a bounded address range in the stopped tracee.
         // `process_vm_readv` copies at most the declared local length.
-        let read = unsafe {
-            libc::process_vm_readv(thread_id as libc::pid_t, &local, 1, &remote, 1, 0)
-        };
+        let read =
+            unsafe { libc::process_vm_readv(thread_id as libc::pid_t, &local, 1, &remote, 1, 0) };
         if read >= 0 {
             stack.truncate(read as usize);
         } else {
@@ -681,7 +676,10 @@ fn read_syscall_pointers(pid: u32) -> (Option<u64>, Option<u64>) {
         return (None, None);
     }
     let parse = |value: &str| u64::from_str_radix(value.trim_start_matches("0x"), 16).ok();
-    (parse(fields[fields.len() - 2]), parse(fields[fields.len() - 1]))
+    (
+        parse(fields[fields.len() - 2]),
+        parse(fields[fields.len() - 1]),
+    )
 }
 
 fn read_executable(pid: u32) -> Option<std::path::PathBuf> {

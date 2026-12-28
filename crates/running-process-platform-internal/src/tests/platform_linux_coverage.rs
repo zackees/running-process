@@ -127,7 +127,10 @@ fn exit_status_and_shell_spec_preserve_linux_conventions() {
 #[test]
 fn linux_only_stubs_and_shell_builders_are_explicit() {
     let command_text = "printf platform-coverage";
-    for command in [shell_command(command_text), compat_shell_command(command_text)] {
+    for command in [
+        shell_command(command_text),
+        compat_shell_command(command_text),
+    ] {
         assert_eq!(command.get_program(), OsStr::new("/bin/sh"));
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
@@ -159,12 +162,12 @@ fn capture_readers_deliver_data_and_wake_on_cancellation() {
     capture_reader_done(&cancellation, CaptureStream::Stdout);
 
     let (_writer, reader) = UnixStream::pair().unwrap();
-    let mut blocked =
-        prepare_capture_reader(reader, &cancellation, CaptureStream::Stderr).unwrap();
+    let mut blocked = prepare_capture_reader(reader, &cancellation, CaptureStream::Stderr).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     let reader_thread = std::thread::spawn(move || {
         let mut byte = [0_u8; 1];
-        tx.send(blocked.read(&mut byte).unwrap_err().kind()).unwrap();
+        tx.send(blocked.read(&mut byte).unwrap_err().kind())
+            .unwrap();
     });
     cancel_capture_reader(&cancellation);
     assert_eq!(
@@ -245,14 +248,10 @@ fn tokio_configuration_and_live_signal_helpers_reach_the_os() {
         .unwrap();
     runtime.block_on(async {
         let mut command = Command::new("/bin/sleep");
-        command
-            .arg("30")
-            .stdin(Stdio::null())
-            .kill_on_drop(true);
+        command.arg("30").stdin(Stdio::null()).kill_on_drop(true);
         configure_compat_tokio_command(&mut command, false, true).unwrap();
         let mut child = command.spawn().unwrap();
-        after_compat_tokio_spawn(&child, true)
-            .expect("containment must be reported, not assumed");
+        after_compat_tokio_spawn(&child, true).expect("containment must be reported, not assumed");
         unix_signal_process(child.id().unwrap(), UnixSignalKind::Terminate).unwrap();
         let status = tokio::time::timeout(Duration::from_secs(2), child.wait())
             .await
@@ -293,7 +292,11 @@ fn nice_only_spawn_reports_the_requested_niceness_once_spawn_completes() {
     fn niceness(pid: u32) -> i32 {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
         let tail = &stat[stat.rfind(')').unwrap() + 1..];
-        tail.split_ascii_whitespace().nth(16).unwrap().parse().unwrap()
+        tail.split_ascii_whitespace()
+            .nth(16)
+            .unwrap()
+            .parse()
+            .unwrap()
     }
 
     let runtime = tokio::runtime::Builder::new_current_thread()

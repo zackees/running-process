@@ -72,11 +72,10 @@ fn state_dir_from_environment_in(
     home: Option<std::ffi::OsString>,
     product: &str,
 ) -> PathBuf {
-    state_home_in(xdg_state_home, home)
-        .map_or_else(
-            || PathBuf::from(format!("/tmp/{product}-state")),
-            |base| base.join(product),
-        )
+    state_home_in(xdg_state_home, home).map_or_else(
+        || PathBuf::from(format!("/tmp/{product}-state")),
+        |base| base.join(product),
+    )
 }
 
 /// Root under which `product` keeps per-run scratch data.

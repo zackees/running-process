@@ -16,9 +16,9 @@ pub fn exec(command: &mut Command) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::exec;
+    use crate::foreground::tests::fixture_command;
     use crate::foreground::{output, spawn, status};
     use std::io;
-    use crate::foreground::tests::fixture_command;
 
     #[test]
     fn spawn_transfers_child_and_preserves_configured_output() {
