@@ -197,7 +197,8 @@ impl Stream {
                 .name(name(endpoint.display())?)
                 .nonblocking_stream(true)
                 .wait_mode(ConnectWaitMode::Timeout(
-                    Duration::from_millis(10).min(deadline.saturating_duration_since(Instant::now())),
+                    Duration::from_millis(10)
+                        .min(deadline.saturating_duration_since(Instant::now())),
                 ))
                 .connect_sync()
                 .map(Self);
@@ -336,8 +337,7 @@ pub fn legacy_send_fd_to(
 ) -> Result<(), crate::LegacyHandoffError> {
     use std::os::fd::AsRawFd as _;
 
-    let stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(legacy_connect_error)?;
+    let stream = std::os::unix::net::UnixStream::connect(socket).map_err(legacy_connect_error)?;
     stream.set_nonblocking(true).map_err(legacy_connect_error)?;
     legacy_send_fd_over(stream.as_raw_fd(), sent_fd, payload)
 }
@@ -417,7 +417,6 @@ pub fn legacy_send_fd_over(
 
 fn legacy_send_error_kind(error: &io::Error) -> crate::platform::ipc::HandoffTransferErrorKind {
     use crate::platform::ipc::HandoffTransferErrorKind;
-
 
     if error.kind() == io::ErrorKind::PermissionDenied {
         HandoffTransferErrorKind::PermissionDenied
@@ -847,8 +846,8 @@ mod legacy_handoff_tests {
         );
         assert!(!path.exists(), "connect must not create a missing broker");
         let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let stream = super::Stream::connect_bounded(&endpoint, deadline, &AtomicBool::new(false))
-            .unwrap();
+        let stream =
+            super::Stream::connect_bounded(&endpoint, deadline, &AtomicBool::new(false)).unwrap();
         assert_eq!(stream.peer_identity().unwrap().pid, std::process::id());
         drop(listener);
     }
@@ -882,7 +881,11 @@ mod legacy_handoff_tests {
             let result = super::Stream::connect_bounded(
                 &endpoint,
                 std::time::Instant::now()
-                    + if cancel { Duration::from_secs(5) } else { Duration::from_millis(100) },
+                    + if cancel {
+                        Duration::from_secs(5)
+                    } else {
+                        Duration::from_millis(100)
+                    },
                 &cancelled,
             );
             let _ = tx.send(result.map(|_| ()).map_err(|error| error.kind()));
@@ -896,11 +899,14 @@ mod legacy_handoff_tests {
         drop(listener);
         drop((first, second));
         connector.join().unwrap();
-        assert_eq!(result.unwrap(), Err(if cancel {
-            std::io::ErrorKind::Interrupted
-        } else {
-            std::io::ErrorKind::TimedOut
-        }));
+        assert_eq!(
+            result.unwrap(),
+            Err(if cancel {
+                std::io::ErrorKind::Interrupted
+            } else {
+                std::io::ErrorKind::TimedOut
+            })
+        );
     }
 
     #[test]
@@ -928,8 +934,8 @@ mod legacy_handoff_tests {
     #[test]
     fn missing_backend_socket_maps_to_fallback_safe_error() {
         let directory = tempfile::tempdir().unwrap();
-        let error = legacy_send_fd_to(&directory.path().join("missing.sock"), -1, &[0x44; 16])
-            .unwrap_err();
+        let error =
+            legacy_send_fd_to(&directory.path().join("missing.sock"), -1, &[0x44; 16]).unwrap_err();
         assert_eq!(error.kind(), HandoffTransferErrorKind::BackendUnavailable);
     }
 

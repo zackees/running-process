@@ -77,7 +77,9 @@ impl ScheduledTask {
         // Arm before registration: a timeout may follow partial manager success.
         self.registered = true;
         self.command("create", deadline, cancelled)
-            .map_err(|error| io::Error::new(error.kind(), format!("Task Scheduler create: {error}")))?;
+            .map_err(|error| {
+                io::Error::new(error.kind(), format!("Task Scheduler create: {error}"))
+            })?;
         self.command("run", deadline, cancelled)
             .map_err(|error| io::Error::new(error.kind(), format!("Task Scheduler run: {error}")))
     }
@@ -113,11 +115,13 @@ impl ScheduledTask {
             .map(std::path::PathBuf::from)
             .filter(|root| root.is_absolute())
             .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::Unsupported, "absolute SystemRoot unavailable")
+                io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "absolute SystemRoot unavailable",
+                )
             })?;
-        let mut command = Command::new(
-            system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
-        );
+        let mut command =
+            Command::new(system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
         let literal = |value: &str| format!("'{}'", value.replace('\'', "''"));
         let script = format!(
             "& {{ {CONTROL} }} -Operation {} -TaskName {} -Definition {}",
@@ -139,16 +143,17 @@ impl ScheduledTask {
             ..SpawnStdio::default()
         };
         let mut child =
-            crate::spawn_sync(&mut command, stdio, SyncEnvironment::Explicit(environment)).map_err(|error| {
-                if error.kind() == io::ErrorKind::NotFound {
-                    io::Error::new(
-                        io::ErrorKind::Unsupported,
-                        "Task Scheduler COM host unavailable",
-                    )
-                } else {
-                    error
-                }
-            })?;
+            crate::spawn_sync(&mut command, stdio, SyncEnvironment::Explicit(environment))
+                .map_err(|error| {
+                    if error.kind() == io::ErrorKind::NotFound {
+                        io::Error::new(
+                            io::ErrorKind::Unsupported,
+                            "Task Scheduler COM host unavailable",
+                        )
+                    } else {
+                        error
+                    }
+                })?;
         loop {
             check(deadline, cancelled)?;
             if let Some(code) = child.try_wait()? {
@@ -233,7 +238,12 @@ mod tests {
         let (mut task, _) = ScheduledTask::prepare(&std::env::current_exe().unwrap()).unwrap();
         let cancelled = AtomicBool::new(false);
         task.registered = true;
-        task.command("create", Instant::now() + Duration::from_secs(15), &cancelled).unwrap();
+        task.command(
+            "create",
+            Instant::now() + Duration::from_secs(15),
+            &cancelled,
+        )
+        .unwrap();
         // No Run and no Drop: reproduce the registration-before-launch crash
         // window. Keep a guard solely to clean up if the assertion fails.
         let deadline = Instant::now() + Duration::from_secs(100);

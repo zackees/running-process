@@ -121,7 +121,6 @@ fn is_local_system_sid(sid: &[u8]) -> bool {
     sid == LOCAL_SYSTEM_SID
 }
 
-
 /// A stable identity for this user on this machine.
 ///
 /// The current user's SID already scopes both, so nothing else is mixed in.
@@ -277,7 +276,10 @@ fn boot_counter() -> Option<u32> {
     select_boot_counter(registry_boot_counter(), process_boot_counter)
 }
 
-fn select_boot_counter(registry: Option<u32>, process: impl FnOnce() -> Option<u32>) -> Option<u32> {
+fn select_boot_counter(
+    registry: Option<u32>,
+    process: impl FnOnce() -> Option<u32>,
+) -> Option<u32> {
     registry.or_else(process)
 }
 

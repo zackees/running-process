@@ -16,7 +16,8 @@ pub const APE_SHELL: &str = "";
 pub const APE_SYSTEM_LOADERS: &[&str] = &[];
 
 /// No loader is needed to start an APE image on Windows.
-pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost = crate::platform::ape::LoaderHost::None;
+pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost =
+    crate::platform::ape::LoaderHost::None;
 
 /// `CreateProcess` has no shell fallback, and an APE image needs none.
 pub const APE_EXECVP_SHELL_FALLBACK: bool = false;

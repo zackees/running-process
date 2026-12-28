@@ -5,9 +5,7 @@
 mod conpty_passthrough;
 
 #[cfg(feature = "pty")]
-use crate::platform::terminal::{
-    PtyBackend, PtyChild, PtyMaster, PtySize, PtySlave,
-};
+use crate::platform::terminal::{PtyBackend, PtyChild, PtyMaster, PtySize, PtySlave};
 #[cfg(feature = "pty")]
 use std::ffi::OsString;
 #[cfg(feature = "pty")]
@@ -68,7 +66,6 @@ impl PtyMaster for conpty_passthrough::ConPtyMaster {
             pixel_height: size.pixel_height,
         })
     }
-
 }
 
 #[cfg(feature = "pty")]
@@ -139,7 +136,9 @@ impl PtyProcessGuard {
         use winapi::um::processthreadsapi::OpenProcess;
         use winapi::um::winnt::{PROCESS_SET_QUOTA, PROCESS_TERMINATE};
         let handle = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) };
-        if handle.is_null() { return Err(std::io::Error::last_os_error()); }
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
         let result = unsafe {
             winapi::um::jobapi2::AssignProcessToJobObject(
                 self.0 as winapi::shared::ntdef::HANDLE,
@@ -147,7 +146,9 @@ impl PtyProcessGuard {
             )
         };
         unsafe { CloseHandle(handle) };
-        if result == 0 { return Err(std::io::Error::last_os_error()); }
+        if result == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
         Ok(())
     }
 }
@@ -161,29 +162,56 @@ impl Drop for PtyProcessGuard {
 
 #[cfg(feature = "pty")]
 #[derive(Debug, Clone)]
-pub struct ChildProcessInfo { pub pid: u32, pub name: String }
+pub struct ChildProcessInfo {
+    pub pid: u32,
+    pub name: String,
+}
 
 #[cfg(feature = "pty")]
 #[derive(Debug, Clone)]
-pub struct OrphanConhostInfo { pub pid: u32, pub parent_pid: u32, pub parent_name: String, pub host_name: String }
+pub struct OrphanConhostInfo {
+    pub pid: u32,
+    pub parent_pid: u32,
+    pub parent_name: String,
+    pub host_name: String,
+}
 
 #[cfg(feature = "pty")]
 pub fn find_child_processes(parent_pid: u32) -> Vec<ChildProcessInfo> {
     use winapi::um::handleapi::CloseHandle;
-    use winapi::um::tlhelp32::{CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS};
+    use winapi::um::tlhelp32::{
+        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
+    };
     let mut children = Vec::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snapshot == winapi::um::handleapi::INVALID_HANDLE_VALUE { return children; }
+    if snapshot == winapi::um::handleapi::INVALID_HANDLE_VALUE {
+        return children;
+    }
     let mut entry: PROCESSENTRY32 = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32>() as u32;
     if unsafe { Process32First(snapshot, &mut entry) } != 0 {
         loop {
             if entry.th32ParentProcessID == parent_pid {
-                let length = entry.szExeFile.iter().position(|&byte| byte == 0).unwrap_or(entry.szExeFile.len());
-                let name = String::from_utf8_lossy(&entry.szExeFile[..length].iter().map(|&byte| byte as u8).collect::<Vec<_>>()).into_owned();
-                children.push(ChildProcessInfo { pid: entry.th32ProcessID, name });
+                let length = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&byte| byte == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let name = String::from_utf8_lossy(
+                    &entry.szExeFile[..length]
+                        .iter()
+                        .map(|&byte| byte as u8)
+                        .collect::<Vec<_>>(),
+                )
+                .into_owned();
+                children.push(ChildProcessInfo {
+                    pid: entry.th32ProcessID,
+                    name,
+                });
             }
-            if unsafe { Process32Next(snapshot, &mut entry) } == 0 { break; }
+            if unsafe { Process32Next(snapshot, &mut entry) } == 0 {
+                break;
+            }
         }
     }
     unsafe { CloseHandle(snapshot) };
@@ -193,9 +221,11 @@ pub fn find_child_processes(parent_pid: u32) -> Vec<ChildProcessInfo> {
 #[cfg(feature = "pty")]
 fn conhost_children_of_current_process() -> Vec<u32> {
     use crate::platform::terminal::is_conpty_host_image;
-    find_child_processes(std::process::id()).into_iter()
+    find_child_processes(std::process::id())
+        .into_iter()
         .filter(|child| is_conpty_host_image(&child.name))
-        .map(|child| child.pid).collect()
+        .map(|child| child.pid)
+        .collect()
 }
 
 #[cfg(feature = "pty")]
@@ -203,9 +233,13 @@ fn conhost_children_of_current_process() -> Vec<u32> {
 pub fn find_orphan_conhosts() -> Vec<OrphanConhostInfo> {
     use crate::platform::terminal::is_conpty_host_image;
     use winapi::um::handleapi::CloseHandle;
-    use winapi::um::tlhelp32::{CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS};
+    use winapi::um::tlhelp32::{
+        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
+    };
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snapshot == winapi::um::handleapi::INVALID_HANDLE_VALUE { return Vec::new(); }
+    if snapshot == winapi::um::handleapi::INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
     let mut entry: PROCESSENTRY32 = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32>() as u32;
     let mut all_pids = std::collections::HashSet::new();
@@ -213,18 +247,39 @@ pub fn find_orphan_conhosts() -> Vec<OrphanConhostInfo> {
     let mut names = std::collections::HashMap::new();
     if unsafe { Process32First(snapshot, &mut entry) } != 0 {
         loop {
-            let length = entry.szExeFile.iter().position(|&byte| byte == 0).unwrap_or(entry.szExeFile.len());
-            let name = String::from_utf8_lossy(&entry.szExeFile[..length].iter().map(|&byte| byte as u8).collect::<Vec<_>>()).into_owned();
+            let length = entry
+                .szExeFile
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(entry.szExeFile.len());
+            let name = String::from_utf8_lossy(
+                &entry.szExeFile[..length]
+                    .iter()
+                    .map(|&byte| byte as u8)
+                    .collect::<Vec<_>>(),
+            )
+            .into_owned();
             all_pids.insert(entry.th32ProcessID);
             names.insert(entry.th32ProcessID, name.clone());
-            if is_conpty_host_image(&name) { conhosts.push((entry.th32ProcessID, entry.th32ParentProcessID, name)); }
-            if unsafe { Process32Next(snapshot, &mut entry) } == 0 { break; }
+            if is_conpty_host_image(&name) {
+                conhosts.push((entry.th32ProcessID, entry.th32ParentProcessID, name));
+            }
+            if unsafe { Process32Next(snapshot, &mut entry) } == 0 {
+                break;
+            }
         }
     }
     unsafe { CloseHandle(snapshot) };
-    conhosts.into_iter().filter(|(_, parent, _)| !all_pids.contains(parent)).map(|(pid, parent_pid, host_name)| OrphanConhostInfo {
-        pid, parent_pid, parent_name: names.get(&parent_pid).cloned().unwrap_or_default(), host_name,
-    }).collect()
+    conhosts
+        .into_iter()
+        .filter(|(_, parent, _)| !all_pids.contains(parent))
+        .map(|(pid, parent_pid, host_name)| OrphanConhostInfo {
+            pid,
+            parent_pid,
+            parent_name: names.get(&parent_pid).cloned().unwrap_or_default(),
+            host_name,
+        })
+        .collect()
 }
 
 #[cfg(feature = "pty")]
@@ -235,7 +290,10 @@ pub fn before_pty_spawn() -> PtySpawnContext {
 #[cfg(feature = "pty")]
 fn apply_priority(handle: *mut std::ffi::c_void, nice: Option<i32>) -> std::io::Result<()> {
     use winapi::um::processthreadsapi::SetPriorityClass;
-    use winapi::um::winbase::{ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS};
+    use winapi::um::winbase::{
+        ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, HIGH_PRIORITY_CLASS,
+        IDLE_PRIORITY_CLASS,
+    };
     let flags = match nice {
         Some(value) if value >= 15 => IDLE_PRIORITY_CLASS,
         Some(value) if value >= 1 => BELOW_NORMAL_PRIORITY_CLASS,
@@ -256,22 +314,43 @@ fn prepare_conpty_child(
     nice: Option<i32>,
 ) -> std::io::Result<PtyProcessGuard> {
     use winapi::shared::minwindef::FALSE;
-    use winapi::um::jobapi2::{AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject};
-    use winapi::um::winnt::{JobObjectExtendedLimitInformation, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
+    use winapi::um::jobapi2::{
+        AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject,
+    };
+    use winapi::um::winnt::{
+        JobObjectExtendedLimitInformation, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
     let job = unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) };
-    if job.is_null() || job == winapi::um::handleapi::INVALID_HANDLE_VALUE { return Err(std::io::Error::last_os_error()); }
+    if job.is_null() || job == winapi::um::handleapi::INVALID_HANDLE_VALUE {
+        return Err(std::io::Error::last_os_error());
+    }
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
-    let configured = unsafe { SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32) };
+    info.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    let configured = unsafe {
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+    };
     if configured == FALSE {
-        let error = std::io::Error::last_os_error(); unsafe { winapi::um::handleapi::CloseHandle(job) }; return Err(error);
+        let error = std::io::Error::last_os_error();
+        unsafe { winapi::um::handleapi::CloseHandle(job) };
+        return Err(error);
     }
     if unsafe { AssignProcessToJobObject(job, handle.cast()) } == FALSE {
-        let error = std::io::Error::last_os_error(); unsafe { winapi::um::handleapi::CloseHandle(job) }; return Err(error);
+        let error = std::io::Error::last_os_error();
+        unsafe { winapi::um::handleapi::CloseHandle(job) };
+        return Err(error);
     }
     let guard = PtyProcessGuard(job as usize);
     for pid in conhost_children_of_current_process() {
-        if !context.0.contains(&pid) { let _ = guard.assign_pid(pid); }
+        if !context.0.contains(&pid) {
+            let _ = guard.assign_pid(pid);
+        }
     }
     apply_priority(handle, nice)?;
     Ok(guard)
@@ -295,10 +374,21 @@ pub fn input_payload(data: &[u8]) -> Vec<u8> {
         match data[index] {
             b'\r' => {
                 translated.push(b'\r');
-                if data.get(index + 1) == Some(&b'\n') { translated.push(b'\n'); index += 2; } else { index += 1; }
+                if data.get(index + 1) == Some(&b'\n') {
+                    translated.push(b'\n');
+                    index += 2;
+                } else {
+                    index += 1;
+                }
             }
-            b'\n' => { translated.push(b'\r'); index += 1; }
-            byte => { translated.push(byte); index += 1; }
+            b'\n' => {
+                translated.push(b'\r');
+                index += 1;
+            }
+            byte => {
+                translated.push(byte);
+                index += 1;
+            }
         }
     }
     translated
@@ -307,7 +397,10 @@ pub fn input_payload(data: &[u8]) -> Vec<u8> {
 #[cfg(feature = "pty")]
 pub fn query_responses(data: &[u8]) -> Vec<Vec<u8>> {
     let query = b"\x1b[6n";
-    data.windows(query.len()).filter(|window| *window == query).map(|_| b"\x1b[1;1R".to_vec()).collect()
+    data.windows(query.len())
+        .filter(|window| *window == query)
+        .map(|_| b"\x1b[1;1R".to_vec())
+        .collect()
 }
 
 #[cfg(feature = "pty")]
@@ -316,24 +409,35 @@ pub fn shell_argv(command: &str) -> Vec<String> {
 }
 
 #[cfg(feature = "pty")]
-pub fn wait_before_pty_close_supported() -> bool { false }
-
-#[cfg(feature = "pty")]
-pub fn is_ignorable_process_control_error(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput)
+pub fn wait_before_pty_close_supported() -> bool {
+    false
 }
 
 #[cfg(feature = "pty")]
-pub fn terminate_pty_child(_pid: u32) -> std::io::Result<bool> { Ok(true) }
+pub fn is_ignorable_process_control_error(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput
+    )
+}
 
 #[cfg(feature = "pty")]
-pub fn signal_pty_tree(_pid: u32, _force: bool) -> std::io::Result<bool> { Ok(true) }
+pub fn terminate_pty_child(_pid: u32) -> std::io::Result<bool> {
+    Ok(true)
+}
+
+#[cfg(feature = "pty")]
+pub fn signal_pty_tree(_pid: u32, _force: bool) -> std::io::Result<bool> {
+    Ok(true)
+}
 
 #[cfg(feature = "pty")]
 pub fn resize_pty(
     _master: &dyn crate::platform::terminal::PtyMaster,
     _size: crate::platform::terminal::PtySize,
-) -> std::io::Result<()> { Ok(()) }
+) -> std::io::Result<()> {
+    Ok(())
+}
 
 #[cfg(feature = "pty")]
 pub struct TerminalInputSession(super::terminal_input::TerminalInputCore);
@@ -346,19 +450,30 @@ impl TerminalInputSession {
         Ok(Some(Self(input)))
     }
 
-    pub fn read_chunk(&self, timeout: std::time::Duration) -> std::io::Result<Option<PtyInputChunk>> {
-        use super::terminal_input::{TerminalInputWaitOutcome, wait_for_terminal_input_event};
+    pub fn read_chunk(
+        &self,
+        timeout: std::time::Duration,
+    ) -> std::io::Result<Option<PtyInputChunk>> {
+        use super::terminal_input::{wait_for_terminal_input_event, TerminalInputWaitOutcome};
         match wait_for_terminal_input_event(&self.0.state, &self.0.condvar, Some(timeout)) {
-            TerminalInputWaitOutcome::Event(event) => Ok(Some(PtyInputChunk { data: event.data, submit: event.submit })),
+            TerminalInputWaitOutcome::Event(event) => Ok(Some(PtyInputChunk {
+                data: event.data,
+                submit: event.submit,
+            })),
             TerminalInputWaitOutcome::Timeout => Ok(None),
-            TerminalInputWaitOutcome::Closed => Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "native terminal input closed")),
+            TerminalInputWaitOutcome::Closed => Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "native terminal input closed",
+            )),
         }
     }
 }
 
 #[cfg(feature = "pty")]
 impl Drop for TerminalInputSession {
-    fn drop(&mut self) { let _ = self.0.stop_impl(); }
+    fn drop(&mut self) {
+        let _ = self.0.stop_impl();
+    }
 }
 
 #[cfg(all(test, feature = "pty"))]

@@ -25,7 +25,8 @@ pub const APE_SHELL: &str = "/bin/sh";
 pub const APE_SYSTEM_LOADERS: &[&str] = &["/usr/bin/ape", "/usr/local/bin/ape"];
 
 /// Which embedded loader this host runs: the Linux static ELF.
-pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost = crate::platform::ape::LoaderHost::Linux;
+pub const APE_LOADER_HOST: crate::platform::ape::LoaderHost =
+    crate::platform::ape::LoaderHost::Linux;
 
 /// Whether this libc's `execvp` runs an `ENOEXEC` image with the shell, as
 /// POSIX requires. glibc does; musl does not.
@@ -157,14 +158,16 @@ fn create_sealed_memfd(bytes: &[u8], name: &str) -> Option<File> {
     let base = libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING;
     // MFD_EXEC (Linux 6.3+) keeps the memfd executable under
     // `vm.memfd_noexec=1`; older kernels reject the flag with EINVAL.
-    let fd = [base | libc::MFD_EXEC, base].into_iter().find_map(|flags| {
-        // Raw syscall, not the libc wrapper: a binary linked against an old
-        // glibc (2.17 for manylinux2014 wheels) predates `memfd_create()`,
-        // which glibc added in 2.27.
-        // SAFETY: `cname` is NUL-terminated; the flags are valid memfd flags.
-        let fd = unsafe { libc::syscall(libc::SYS_memfd_create, cname.as_ptr(), flags) };
-        i32::try_from(fd).ok().filter(|fd| *fd >= 0)
-    })?;
+    let fd = [base | libc::MFD_EXEC, base]
+        .into_iter()
+        .find_map(|flags| {
+            // Raw syscall, not the libc wrapper: a binary linked against an old
+            // glibc (2.17 for manylinux2014 wheels) predates `memfd_create()`,
+            // which glibc added in 2.27.
+            // SAFETY: `cname` is NUL-terminated; the flags are valid memfd flags.
+            let fd = unsafe { libc::syscall(libc::SYS_memfd_create, cname.as_ptr(), flags) };
+            i32::try_from(fd).ok().filter(|fd| *fd >= 0)
+        })?;
     // SAFETY: `fd` is a freshly created descriptor owned by nobody else.
     let mut file = unsafe { File::from_raw_fd(fd) };
     file.write_all(bytes).ok()?;

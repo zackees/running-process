@@ -93,12 +93,7 @@ fn descendant_pids(root_pid: u32) -> HashMap<u32, u32> {
 fn snapshot(root_pid: u32, expected: ProcessIdentity) -> Option<HashMap<u32, u32>> {
     let before = process_identity(root_pid);
     let descendants = descendant_pids(root_pid);
-    verified_snapshot(
-        expected,
-        before,
-        descendants,
-        process_identity(root_pid),
-    )
+    verified_snapshot(expected, before, descendants, process_identity(root_pid))
 }
 
 fn verified_snapshot(
@@ -196,7 +191,9 @@ mod tests {
     #[test]
     fn emit_diff_fires_one_started_per_new_pid_with_its_parent() {
         let previous = [(10, 1), (20, 10)].into_iter().collect();
-        let current = [(10, 1), (20, 10), (30, 20), (40, 10)].into_iter().collect();
+        let current = [(10, 1), (20, 10), (30, 20), (40, 10)]
+            .into_iter()
+            .collect();
         let events = collect_diff(&previous, &current);
         let started: HashMap<_, _> = events
             .into_iter()

@@ -30,11 +30,7 @@ enum FailureInjection {
 }
 
 impl Direction {
-    fn prepare(
-        source: RawFd,
-        destination: RawFd,
-        committed: Arc<AtomicBool>,
-    ) -> io::Result<Self> {
+    fn prepare(source: RawFd, destination: RawFd, committed: Arc<AtomicBool>) -> io::Result<Self> {
         let source = register(duplicate(source)?)?;
         let destination = register(duplicate(destination)?)?;
         let (pipe_read, pipe_write) = pipe()?;
@@ -306,14 +302,18 @@ mod tests {
     #[tokio::test]
     async fn injected_first_splice_failure_keeps_buffered_fallback_safe() {
         let (mut source_peer, mut source, mut direction, committed) = direction_fixture();
-        source_peer.write_all(b"still-buffered").expect("write source");
+        source_peer
+            .write_all(b"still-buffered")
+            .expect("write source");
         direction.failure_injection = FailureInjection::BeforeFirstSourceSplice;
 
         direction.run().await.expect_err("injected failure");
 
         assert!(!committed.load(Ordering::Acquire));
         let mut bytes = [0_u8; 14];
-        source.read_exact(&mut bytes).expect("source remains unread");
+        source
+            .read_exact(&mut bytes)
+            .expect("source remains unread");
         assert_eq!(&bytes, b"still-buffered");
     }
 

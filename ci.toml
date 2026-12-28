@@ -12,7 +12,7 @@
 # declarations can drift apart.
 schema  = 3
 profile = "rust-pypi-app"
-linter  = "forge-ci/ci.yml@f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7"
+linter  = "forge-ci/ci.yml@9b4a79f6e37f49f4ac8e4df126127e19fcaeb848"
 
 # ── Platforms ────────────────────────────────────────────────────────────────
 # Cross-compiled from Linux, executed on its own runner. The `group` drives the

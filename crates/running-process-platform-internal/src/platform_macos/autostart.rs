@@ -66,7 +66,9 @@ pub fn register(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartErro
 pub fn unregister(program: &AutostartProgram<'_>) -> Result<(), AutostartError> {
     let path = plist_path(program)?;
     let target = format!("gui/{}/{}", current_uid()?, program.label);
-    let modern = Command::new("launchctl").args(["bootout", &target]).status();
+    let modern = Command::new("launchctl")
+        .args(["bootout", &target])
+        .status();
     if !matches!(modern, Ok(status) if status.success()) {
         let _ = Command::new("launchctl")
             .args(["unload", "-w", &path.to_string_lossy()])
@@ -80,7 +82,8 @@ pub fn unregister(program: &AutostartProgram<'_>) -> Result<(), AutostartError> 
 
 /// `$HOME/Library/LaunchAgents/<label>.plist`.
 fn plist_path(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
-    let home = crate::env_vars::HOME.os()
+    let home = crate::env_vars::HOME
+        .os()
         .ok_or_else(|| AutostartError::Resolve("HOME is not set".into()))?;
     Ok(PathBuf::from(home)
         .join("Library")
@@ -105,6 +108,7 @@ fn current_uid() -> Result<u32, AutostartError> {
         )));
     }
     let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    text.parse::<u32>()
-        .map_err(|error| AutostartError::InitSystem(format!("could not parse uid {text:?}: {error}")))
+    text.parse::<u32>().map_err(|error| {
+        AutostartError::InitSystem(format!("could not parse uid {text:?}: {error}"))
+    })
 }

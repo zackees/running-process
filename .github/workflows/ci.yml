@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
@@ -138,9 +138,9 @@ jobs:
           cargo-registry-cache: false
           prebuild-deps: none
           dylint: true
-          dylint-toolchain: nightly-2026-08-15
-          cargo-dylint-version: "6.2.0"
-          dylint-link-version: "6.2.0"
+          dylint-toolchain: nightly-2026-11-13
+          cargo-dylint-version: "6.6.0"
+          dylint-link-version: "6.6.0"
           dylint-output-cache: false
 
       - name: Sync venv (frozen, no project install)
@@ -234,7 +234,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false

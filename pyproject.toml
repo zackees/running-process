@@ -34,6 +34,7 @@ dev = [
     # [tool.pytest.ini_options] below. On fire it dumps every thread's
     # Python stack so the offending test is identifiable in CI logs.
     "pytest-timeout>=2.3.0",
+    "pyrighter @ https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl",
     "ruff>=0.8.0",
 ]
 
@@ -88,6 +89,13 @@ external = ["KBI001", "KBI002"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["N802", "N803", "N806", "PT009", "PT027"]
+
+[tool.pyrighter]
+typeCheckingMode = "basic"
+pythonVersion = "3.11"
+include = ["src", "tests", "ci"]
+extraPaths = ["src"]
+reportMissingModuleSource = "none"
 
 [tool.coverage.run]
 source = ["running_process"]

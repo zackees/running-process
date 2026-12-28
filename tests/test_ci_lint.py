@@ -15,8 +15,8 @@ def test_consolidated_host_lint_job_gates_both_workspace_dylints() -> None:
     assert "needs.ci-mode.outputs.skip_lint != 'true'" in lint_job
     assert "uses: forge-ci/setup-soldr@v0" in lint_job
     assert "ci/local_gate.py --lane lint" in lint_job
-    assert 'cargo-dylint-version: "6.2.0"' in lint_job
-    assert 'dylint-link-version: "6.2.0"' in lint_job
+    assert 'cargo-dylint-version: "6.6.0"' in lint_job
+    assert 'dylint-link-version: "6.6.0"' in lint_job
     for name in ("ci-linux.yml", "ci-macos.yml", "ci-windows.yml"):
         source = (workflows / name).read_text(encoding="utf-8")
         assert "dylint:" not in source, name
@@ -382,6 +382,19 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
             "src",
             "tests",
             "ci",
+        ],
+        [
+            python,
+            "-m",
+            "running_process.cli",
+            "--timeout",
+            timeout,
+            "--",
+            python,
+            "-m",
+            "pyrighter",
+            "--baselinemode",
+            "lock",
         ],
         [
             python,

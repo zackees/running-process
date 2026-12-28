@@ -176,9 +176,7 @@ fn decode_png(bytes: &[u8]) -> Result<Rgba, IconError> {
         .map_err(|e| IconError::Apply(std::io::Error::other(e.to_string())))?;
 
     if info.width > MAX_SIDE || info.height > MAX_SIDE {
-        return Err(IconError::Unsupported(
-            IconUnsupportedReason::OversizedIcon,
-        ));
+        return Err(IconError::Unsupported(IconUnsupportedReason::OversizedIcon));
     }
 
     let pixels = match info.color_type {
@@ -323,8 +321,10 @@ mod tests {
 
     #[test]
     fn a_stock_icon_is_refused_because_x11_needs_pixels() {
-        let error = decode(&IconSource::Stock(crate::platform::window_icon::StockIcon::Shield))
-            .expect_err("a theme name is not an image");
+        let error = decode(&IconSource::Stock(
+            crate::platform::window_icon::StockIcon::Shield,
+        ))
+        .expect_err("a theme name is not an image");
         match error {
             IconError::Unsupported(IconUnsupportedReason::StockNeedsPixels) => {}
             other => panic!("expected Unsupported, got {other:?}"),
