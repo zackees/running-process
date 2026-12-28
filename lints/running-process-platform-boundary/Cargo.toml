@@ -15,5 +15,8 @@ dylint_testing = "=6.2.0"
 
 [workspace]
 
+[workspace.metadata.soldr.toolchain]
+conformance = "allow-unblessed"  # tracking: forge-ci/soldr#5469 expires: 2027-03-31
+
 [package.metadata.rust-analyzer]
 rustc_private = true
