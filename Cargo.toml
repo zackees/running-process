@@ -69,6 +69,11 @@ targets = [
 [workspace.metadata.soldr.lint]
 steps = ["clippy", "dylint"]
 
+# Pre-existing dylint driver pin (`6.2.0-nightly-2026-08-15`) predates
+# POL-TOOLCHAIN-STRICT-Q1-2027; opt out until the dylint crates are bumped to 6.6.0.
+[workspace.metadata.soldr.toolchain]
+conformance = "allow-unblessed"  # tracking: forge-ci/soldr#5469 expires: 2027-03-31
+
 [profile.release]
 # Line tables for OUR crates, so a release-mode stack can be resolved to
 # file:line all the way into the Rust frames (#803). Full `debug = true` is
