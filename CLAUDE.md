@@ -122,10 +122,9 @@ exact rustc diagnostics, which differ per host.
 
 **Linting:**
 ```bash
-./lint                           # Full suite: ruff + black + isort + pyright + KBI checker + spawn-path-guard
+./lint                           # Full suite: ruff + pyrighter + KBI checker + spawn-path-guard
 uv run ruff check --fix src tests
-uv run black src tests
-uv run pyright src tests
+uv run pyrighter --baselinemode lock
 ```
 
 The lint pass also runs `ci/spawn_path_guard.py`, which forbids raw `Command::new` / `.spawn()` / `portable_pty` / `CreatePipe` / `ChildStd*::from` outside the sanitized spawn layer. New call sites need an explicit allowlist entry with a justification comment — see existing entries for the shape.

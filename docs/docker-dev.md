@@ -96,7 +96,7 @@ Full repo entrypoint coverage:
 
 ```bash
 python ci/dev_docker.py test       # Rust nextest + Python pytest
-python ci/dev_docker.py lint       # ruff + black + isort + pyright + KBI
+python ci/dev_docker.py lint       # ruff + pyrighter + KBI
 python ci/dev_docker.py wheel      # uv run build.py (dev wheel)
 ```
 

@@ -205,6 +205,20 @@ def main(argv: list[str] | None = None) -> int:
         != 0
     ):
         return 1
+    if (
+        run(
+            supervised_command(
+                python,
+                str(python),
+                "-m",
+                "pyrighter",  # ci-lint: allow GEN-039 pyrighter via repo venv
+                "--baselinemode",
+                "lock",
+            )
+        )
+        != 0
+    ):
+        return 1
     # KeyboardInterrupt discipline (KBI001/KBI002). Scoped to `src`: the rule
     # is about library code, where an interrupt on a worker thread has to
     # reach the main thread to be seen at all. Test helpers that swallow
