@@ -5,11 +5,12 @@
 //! errors are silently ignored so that the in-memory registry remains the
 //! primary tracking mechanism.
 
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use prost::Message;
+use running_process::client::{IpcEndpoint, IpcStream};
 use running_process::proto::daemon::{
     DaemonRequest, RegisterRequest, RequestType, UnregisterRequest,
 };
@@ -27,7 +28,7 @@ static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Cached connection to the daemon.  `None` means either never connected or
 /// the previous connection was broken and will be retried on next call.
-static CONNECTION: Mutex<Option<running_process::client::IpcStream>> = Mutex::new(None);
+static CONNECTION: Mutex<Option<IpcStream>> = Mutex::new(None);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -48,25 +49,18 @@ fn next_id() -> u64 {
     REQUEST_ID.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Compute the daemon socket path for the global (un-scoped) daemon.
-fn socket_path() -> String {
-    running_process::client::paths::socket_path(None)
+fn try_connect() -> Option<IpcStream> {
+    let path = running_process::client::paths::socket_path(None);
+    let endpoint = running_process::client::paths::make_socket_endpoint(&path).ok()?;
+    connect_to(&endpoint).ok()
 }
 
-/// Build the same opaque local endpoint used by the daemon server.
-fn make_socket_name(path: &str) -> std::io::Result<running_process::client::IpcEndpoint> {
-    running_process::client::paths::make_socket_endpoint(path)
+fn connect_to(endpoint: &IpcEndpoint) -> io::Result<IpcStream> {
+    let conn = IpcStream::connect(endpoint)?;
+    conn.set_nonblocking(true)?;
+    Ok(conn)
 }
 
-/// Attempt to open a connection to the daemon.
-fn try_connect() -> Option<running_process::client::IpcStream> {
-    let path = socket_path();
-    let name = make_socket_name(&path).ok()?;
-    running_process::client::IpcStream::connect(&name).ok()
-}
-
-/// Send a length-prefixed protobuf message to the daemon.  Fire-and-forget:
-/// the response (if any) is intentionally not read.
 fn send_to_daemon(request: &DaemonRequest) {
     if !is_tracking_enabled() {
         return;
@@ -86,16 +80,28 @@ fn send_to_daemon(request: &DaemonRequest) {
         None => return, // daemon not running — silently skip
     };
 
-    let payload = request.encode_to_vec();
-    let len = (payload.len() as u32).to_be_bytes();
-
-    let ok =
-        conn.write_all(&len).is_ok() && conn.write_all(&payload).is_ok() && conn.flush().is_ok();
-
-    if !ok {
-        // Connection broken — drop it so the next call retries.
+    if send_notification(conn, request).is_err() {
+        // Backpressure may have interrupted a frame. Never append the next
+        // notification to a partial request.
         *guard = None;
     }
+}
+
+fn send_notification(conn: &mut IpcStream, request: &DaemonRequest) -> io::Result<()> {
+    // The daemon replies to every registration. Left unread, its send queue
+    // fills and it stops reading our requests. No caller needs these replies,
+    // so discard a bounded chunk before each write, even across frame boundaries.
+    match conn.read(&mut [0; 8192]) {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+        Err(e) => return Err(e),
+    }
+
+    // Write directly to the unbuffered stream. Flushing a Windows named pipe
+    // can wait for the peer to consume the bytes even in nonblocking mode.
+    let payload = request.encode_to_vec();
+    conn.write_all(&(payload.len() as u32).to_be_bytes())?;
+    conn.write_all(&payload)
 }
 
 // ---------------------------------------------------------------------------
@@ -134,4 +140,77 @@ pub fn daemon_unregister(pid: u32) {
         ..Default::default()
     };
     send_to_daemon(&request);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use running_process::client::IpcListener;
+    use running_process::proto::daemon::DaemonResponse;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn repeated_notifications_do_not_fill_daemon_reply_queue() {
+        const COUNT: u64 = 4096;
+        let endpoint = IpcEndpoint::test("py-tracking").unwrap();
+        let listener = IpcListener::bind(&endpoint).unwrap();
+        let (progress, replies) = mpsc::channel();
+        let daemon = std::thread::spawn(move || {
+            let mut peer = listener.accept().unwrap();
+            for id in 1..=COUNT {
+                let mut len = [0; 4];
+                peer.read_exact(&mut len).unwrap();
+                let mut payload = vec![0; u32::from_be_bytes(len) as usize];
+                peer.read_exact(&mut payload).unwrap();
+                assert_eq!(DaemonRequest::decode(&*payload).unwrap().id, id);
+                let reply = DaemonResponse {
+                    request_id: id,
+                    message: "ok".repeat(128),
+                    ..Default::default()
+                }
+                .encode_to_vec();
+                peer.write_all(&(reply.len() as u32).to_be_bytes()).unwrap();
+                peer.write_all(&reply).unwrap();
+                progress.send(id).unwrap();
+            }
+        });
+        let mut conn = connect_to(&endpoint).unwrap();
+        for id in 1..=COUNT {
+            let request = DaemonRequest {
+                id,
+                r#type: RequestType::Unregister as i32,
+                unregister: Some(UnregisterRequest { pid: 1234 }),
+                ..Default::default()
+            };
+            send_notification(&mut conn, &request).unwrap();
+            // Pace the sender so only an unread response queue can stall the peer.
+            assert_eq!(replies.recv_timeout(Duration::from_secs(5)).unwrap(), id);
+        }
+        daemon.join().unwrap();
+    }
+
+    #[test]
+    fn unresponsive_daemon_cannot_block_process_registration() {
+        let endpoint = IpcEndpoint::test("py-stalled").unwrap();
+        let listener = IpcListener::bind(&endpoint).unwrap();
+        let (done, result) = mpsc::channel();
+        let sender = std::thread::spawn(move || {
+            let mut conn = connect_to(&endpoint).unwrap();
+            let request = DaemonRequest {
+                id: 1,
+                r#type: RequestType::Register as i32,
+                register: Some(RegisterRequest {
+                    command: "x".repeat(4096),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let backpressured = (0..4096).any(|_| send_notification(&mut conn, &request).is_err());
+            done.send(backpressured).unwrap();
+        });
+        let _stalled_peer = listener.accept().unwrap();
+        assert!(result.recv_timeout(Duration::from_secs(5)).unwrap());
+        sender.join().unwrap();
+    }
 }
