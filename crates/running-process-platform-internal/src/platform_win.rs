@@ -41,16 +41,15 @@ pub use resources::{
 };
 
 pub use autostart::{
-    register as autostart_register,
-    render_registration as autostart_render_registration,
+    register as autostart_register, render_registration as autostart_render_registration,
     unregister as autostart_unregister,
 };
 
 #[path = "platform_win/process_inspect.rs"]
 pub(crate) mod process_inspect;
 pub use process_inspect::{
-    process_executable_path, process_force_kill, process_same_executable_path,
-    process_fault_code_name, process_signal_terminate, ProcessLiveness,
+    process_executable_path, process_fault_code_name, process_force_kill,
+    process_same_executable_path, process_signal_terminate, ProcessLiveness,
 };
 
 #[path = "platform_win/loaded_images.rs"]
@@ -86,6 +85,7 @@ pub use process_owner_death::{
 
 #[path = "platform_win/host.rs"]
 pub(crate) mod host;
+pub use host::login_environment_block as host_login_environment_block;
 pub use host::{
     boot_id as host_boot_id, current_process_privilege as host_current_process_privilege,
     environment_keys_are_case_insensitive as host_environment_keys_are_case_insensitive,
@@ -94,7 +94,6 @@ pub use host::{
     namespace_id as host_namespace_id, user_machine_identity as host_user_machine_identity,
     PrivilegedIdentity as HostPrivilegedIdentity,
 };
-pub use host::login_environment_block as host_login_environment_block;
 
 /// Windows has no control groups.
 pub fn host_process_cgroup() -> Option<io::Result<String>> {
@@ -106,41 +105,38 @@ pub fn host_process_cgroup() -> Option<io::Result<String>> {
 pub(crate) mod fs;
 #[cfg(feature = "fs")]
 pub use fs::{
-    create_private_file as fs_create_private_file,
-    is_link_handle as fs_is_link_handle, open_read_no_follow as fs_open_read_no_follow,
-    decode_path_bytes as fs_decode_path_bytes,
-    replace_file as fs_replace_file, sync_directory as fs_sync_directory,
-    user_config_dir as fs_user_config_dir,
-    user_data_dir as fs_user_data_dir, encode_path_bytes as fs_encode_path_bytes,
-    file_identity as fs_file_identity, is_lock_conflict as fs_is_lock_conflict,
-    open_lock_file as fs_open_lock_file, path_identity as fs_path_identity,
-    try_lock_exclusive as fs_try_lock_exclusive, unlock as fs_unlock,
+    create_private_file as fs_create_private_file, decode_path_bytes as fs_decode_path_bytes,
+    encode_path_bytes as fs_encode_path_bytes, file_identity as fs_file_identity,
+    is_link_handle as fs_is_link_handle, is_lock_conflict as fs_is_lock_conflict,
+    open_lock_file as fs_open_lock_file, open_read_no_follow as fs_open_read_no_follow,
+    path_identity as fs_path_identity, replace_file as fs_replace_file,
+    state_home_from_environment as fs_state_home_from_environment,
+    sync_directory as fs_sync_directory, try_lock_exclusive as fs_try_lock_exclusive,
+    unlock as fs_unlock, user_config_dir as fs_user_config_dir, user_data_dir as fs_user_data_dir,
     user_run_data_root as fs_user_run_data_root, user_runtime_dir as fs_user_runtime_dir,
     user_state_dir as fs_user_state_dir,
     user_state_dir_from_environment as fs_user_state_dir_from_environment,
-    state_home_from_environment as fs_state_home_from_environment,
     FileIdentity as FsFileIdentity,
 };
 
 #[path = "platform_win/ape.rs"]
 pub(crate) mod ape;
-pub use ape::{
-    default_loader_dirs as ape_default_loader_dirs, is_exec_format_error as ape_is_exec_format_error,
-    is_executable as ape_is_executable, mark_executable as ape_mark_executable,
-    anonymous_executable as ape_anonymous_executable,
-    private_exec_dir as ape_private_exec_dir,
-    route_through_execvp as ape_route_through_execvp, APE_LOADER_HOST,
-    APE_EXECVP_SHELL_FALLBACK, APE_NEEDS_LOADER, APE_SHELL, APE_SYSTEM_LOADERS,
-};
 #[cfg(feature = "async-process")]
 pub use ape::route_tokio_through_execvp as ape_route_tokio_through_execvp;
+pub use ape::{
+    anonymous_executable as ape_anonymous_executable,
+    default_loader_dirs as ape_default_loader_dirs,
+    is_exec_format_error as ape_is_exec_format_error, is_executable as ape_is_executable,
+    mark_executable as ape_mark_executable, private_exec_dir as ape_private_exec_dir,
+    route_through_execvp as ape_route_through_execvp, APE_EXECVP_SHELL_FALLBACK, APE_LOADER_HOST,
+    APE_NEEDS_LOADER, APE_SHELL, APE_SYSTEM_LOADERS,
+};
 
 #[path = "platform_win/executable.rs"]
 pub(crate) mod executable;
 pub use executable::{
     file_name as executable_file_name,
-    sibling_of_current_image as executable_sibling_of_current_image,
-    EXECUTABLE_EXTENSION,
+    sibling_of_current_image as executable_sibling_of_current_image, EXECUTABLE_EXTENSION,
 };
 
 #[cfg(feature = "ipc")]
@@ -151,11 +147,11 @@ pub(crate) mod ipc;
 mod ipc_private_dir;
 #[cfg(feature = "ipc")]
 pub use ipc::{
-    current_user_id as ipc_current_user_id, Endpoint as IpcEndpoint,
+    current_user_id as ipc_current_user_id,
     endpoint_is_filesystem_backed as ipc_endpoint_is_filesystem_backed,
     handoff_transport_available as ipc_handoff_transport_available,
     nonblocking_zero_read_is_pending as ipc_nonblocking_zero_read_is_pending,
-    select_endpoint_address as ipc_select_endpoint_address,
+    select_endpoint_address as ipc_select_endpoint_address, Endpoint as IpcEndpoint,
     InheritedListener as IpcInheritedListener, Listener as IpcListener,
     ListenerNonblockingMode as IpcListenerNonblockingMode, PeerIdentity as IpcPeerIdentity,
     PeerIdentitySource as IpcPeerIdentitySource, Stream as IpcStream,
@@ -457,7 +453,8 @@ use windows_sys::Win32::System::Console::{GenerateConsoleCtrlEvent, CTRL_BREAK_E
 #[cfg(feature = "async-process")]
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 #[cfg(feature = "async-process")]
 use windows_sys::Win32::System::Threading::{
@@ -468,26 +465,61 @@ use windows_sys::Win32::System::Threading::{
 use crate::SpawnSpec;
 
 #[derive(Default)]
-pub struct CaptureCancellation { handles: Mutex<CaptureHandles> }
+pub struct CaptureCancellation {
+    handles: Mutex<CaptureHandles>,
+}
 #[derive(Default)]
-struct CaptureHandles { stdout: Option<usize>, stderr: Option<usize> }
-pub fn prepare_capture_reader<R>(reader: R, cancellation: &CaptureCancellation, stream: crate::platform::process::CaptureStream) -> io::Result<Box<dyn Read + Send>>
-where R: Read + AsRawHandle + Send + 'static {
-    let mut handles = cancellation.handles.lock().expect("capture pipe handles mutex poisoned");
-    match stream { crate::platform::process::CaptureStream::Stdout => handles.stdout = Some(reader.as_raw_handle() as usize), crate::platform::process::CaptureStream::Stderr => handles.stderr = Some(reader.as_raw_handle() as usize) }
+struct CaptureHandles {
+    stdout: Option<usize>,
+    stderr: Option<usize>,
+}
+pub fn prepare_capture_reader<R>(
+    reader: R,
+    cancellation: &CaptureCancellation,
+    stream: crate::platform::process::CaptureStream,
+) -> io::Result<Box<dyn Read + Send>>
+where
+    R: Read + AsRawHandle + Send + 'static,
+{
+    let mut handles = cancellation
+        .handles
+        .lock()
+        .expect("capture pipe handles mutex poisoned");
+    match stream {
+        crate::platform::process::CaptureStream::Stdout => {
+            handles.stdout = Some(reader.as_raw_handle() as usize)
+        }
+        crate::platform::process::CaptureStream::Stderr => {
+            handles.stderr = Some(reader.as_raw_handle() as usize)
+        }
+    }
     Ok(Box::new(reader))
 }
-pub fn capture_reader_done(cancellation: &CaptureCancellation, stream: crate::platform::process::CaptureStream) {
-    let mut handles = cancellation.handles.lock().expect("capture pipe handles mutex poisoned");
-    match stream { crate::platform::process::CaptureStream::Stdout => handles.stdout = None, crate::platform::process::CaptureStream::Stderr => handles.stderr = None }
+pub fn capture_reader_done(
+    cancellation: &CaptureCancellation,
+    stream: crate::platform::process::CaptureStream,
+) {
+    let mut handles = cancellation
+        .handles
+        .lock()
+        .expect("capture pipe handles mutex poisoned");
+    match stream {
+        crate::platform::process::CaptureStream::Stdout => handles.stdout = None,
+        crate::platform::process::CaptureStream::Stderr => handles.stderr = None,
+    }
 }
 pub fn cancel_capture_reader(cancellation: &CaptureCancellation) {
     use winapi::shared::ntdef::HANDLE;
     use winapi::um::ioapiset::CancelIoEx;
-    let handles = cancellation.handles.lock().expect("capture pipe handles mutex poisoned");
+    let handles = cancellation
+        .handles
+        .lock()
+        .expect("capture pipe handles mutex poisoned");
     for handle in [handles.stdout, handles.stderr].into_iter().flatten() {
         // SAFETY: the slot remains populated until its reader completion callback runs.
-        unsafe { CancelIoEx(handle as HANDLE, std::ptr::null_mut()); }
+        unsafe {
+            CancelIoEx(handle as HANDLE, std::ptr::null_mut());
+        }
     }
 }
 
@@ -563,10 +595,18 @@ fn configure_process_command_inner(
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     let caller = config.creation_flags.unwrap_or(0);
-    let group = if config.create_process_group { CREATE_NEW_PROCESS_GROUP } else { 0 };
+    let group = if config.create_process_group {
+        CREATE_NEW_PROCESS_GROUP
+    } else {
+        0
+    };
     let caller_has_console_opinion =
         caller & (CREATE_NO_WINDOW | CREATE_NEW_CONSOLE | DETACHED_PROCESS) != 0;
-    let no_window = if caller_has_console_opinion || parent_has_console() { 0 } else { CREATE_NO_WINDOW };
+    let no_window = if caller_has_console_opinion || parent_has_console() {
+        0
+    } else {
+        CREATE_NO_WINDOW
+    };
     let priority = match config.nice {
         Some(value) if value >= 15 => 0x0000_0040,
         Some(value) if value >= 1 => 0x0000_4000,
@@ -615,13 +655,19 @@ pub fn process_snapshot_for_pid(_pid: u32) -> Option<crate::platform::process::P
 /// layer's post-fork/pre-exec boundary, even though it is a no-op on Windows.
 pub unsafe fn unix_mark_extra_fds_close_on_exec() {}
 
-pub fn configure_sync_daemon_command(_command: &mut std::process::Command) -> io::Result<()> { Ok(()) }
+pub fn configure_sync_daemon_command(_command: &mut std::process::Command) -> io::Result<()> {
+    Ok(())
+}
 pub fn configure_sync_daemon_command_with_inheritance(
     _command: &mut std::process::Command,
     _inheritance: crate::platform::process::DaemonExecInheritance,
-) -> io::Result<()> { Ok(()) }
+) -> io::Result<()> {
+    Ok(())
+}
 
-pub fn configure_sync_contained_command(_command: &mut std::process::Command) -> io::Result<()> { Ok(()) }
+pub fn configure_sync_contained_command(_command: &mut std::process::Command) -> io::Result<()> {
+    Ok(())
+}
 
 pub fn parent_has_console() -> bool {
     unsafe { windows_sys::Win32::System::Console::GetConsoleCP() != 0 }
@@ -631,8 +677,13 @@ pub fn sync_child_native_handle(child: &std::process::Child) -> usize {
     use std::os::windows::io::AsRawHandle;
     child.as_raw_handle() as usize
 }
-pub fn observer_backend(scope: crate::platform::process::ObserverScope, category: crate::platform::process::ObserverCategory) -> crate::platform::process::ObserverBackend {
-    use crate::platform::process::{ObserverBackend as B, ObserverCategory as C, ObserverScope as S, ObserverSupport as P};
+pub fn observer_backend(
+    scope: crate::platform::process::ObserverScope,
+    category: crate::platform::process::ObserverCategory,
+) -> crate::platform::process::ObserverBackend {
+    use crate::platform::process::{
+        ObserverBackend as B, ObserverCategory as C, ObserverScope as S, ObserverSupport as P,
+    };
     match (scope, category) {
         (S::SystemWide, C::File) | (S::SystemWide, C::Network) | (S::SystemWide, C::Process) => B { support:P::Unavailable, backend:"etw", reason:"Phase 3: Windows ETW backend not yet implemented" },
         (S::LaunchedProcessTree, C::File) => B { support:P::Partial, backend:"nt-handle-snapshot", reason:"Windows NtQuerySystemInformation + DuplicateHandle + NtQueryObject snapshot via read_process_file_handles (#539 slice 4; no streaming file events)" },
@@ -647,8 +698,8 @@ pub fn apply_process_priority(pid: u32, nice: i32) -> io::Result<()> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         OpenProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS,
-        HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-        PROCESS_QUERY_INFORMATION, PROCESS_SET_INFORMATION,
+        HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, PROCESS_QUERY_INFORMATION,
+        PROCESS_SET_INFORMATION,
     };
     let priority_class = if nice >= 15 {
         IDLE_PRIORITY_CLASS
@@ -663,7 +714,8 @@ pub fn apply_process_priority(pid: u32, nice: i32) -> io::Result<()> {
     };
     // SAFETY: OpenProcess takes plain values; the returned handle is closed
     // below on every path that obtains one.
-    let handle = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_INFORMATION, 0, pid) };
+    let handle =
+        unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_INFORMATION, 0, pid) };
     if handle.is_null() {
         return Err(io::Error::last_os_error());
     }
@@ -685,7 +737,11 @@ const CREATE_NEW_PROCESS_GROUP_FLAG: u32 = 0x0000_0200;
 /// Windows can only target a process group, so the child must have been
 /// created with `CREATE_NEW_PROCESS_GROUP`; `create_process_group` is a Unix
 /// notion and is ignored here.
-pub fn send_interrupt(pid: u32, creationflags: Option<u32>, _create_process_group: bool) -> io::Result<()> {
+pub fn send_interrupt(
+    pid: u32,
+    creationflags: Option<u32>,
+    _create_process_group: bool,
+) -> io::Result<()> {
     if creationflags.unwrap_or(0) & CREATE_NEW_PROCESS_GROUP_FLAG == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -699,10 +755,33 @@ pub fn send_interrupt(pid: u32, creationflags: Option<u32>, _create_process_grou
     Ok(())
 }
 
-pub fn unix_set_priority(_pid: u32, _nice: i32) -> io::Result<()> { Err(io::Error::new(io::ErrorKind::Unsupported, "Unix priority is unavailable on Windows")) }
-pub fn unix_signal_process(_pid: u32, _signal: crate::platform::process::UnixSignalKind) -> io::Result<()> { Err(io::Error::new(io::ErrorKind::Unsupported, "Unix signals are unavailable on Windows")) }
-pub fn unix_signal_process_group(_pid: i32, _signal: crate::platform::process::UnixSignalKind) -> io::Result<()> { Err(io::Error::new(io::ErrorKind::Unsupported, "Unix signals are unavailable on Windows")) }
-pub fn unix_signal_raw(_signal: crate::platform::process::UnixSignalKind) -> i32 { 0 }
+pub fn unix_set_priority(_pid: u32, _nice: i32) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Unix priority is unavailable on Windows",
+    ))
+}
+pub fn unix_signal_process(
+    _pid: u32,
+    _signal: crate::platform::process::UnixSignalKind,
+) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Unix signals are unavailable on Windows",
+    ))
+}
+pub fn unix_signal_process_group(
+    _pid: i32,
+    _signal: crate::platform::process::UnixSignalKind,
+) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Unix signals are unavailable on Windows",
+    ))
+}
+pub fn unix_signal_raw(_signal: crate::platform::process::UnixSignalKind) -> i32 {
+    0
+}
 
 #[cfg(feature = "async-process")]
 pub fn configure_compat_tokio_command(
@@ -731,7 +810,11 @@ fn compat_tokio_creation_flags(show_console: bool, kill_when_owner_dies: bool) -
     } else {
         0x0800_0000 // CREATE_NO_WINDOW
     };
-    let suspended = if kill_when_owner_dies { CREATE_SUSPENDED } else { 0 };
+    let suspended = if kill_when_owner_dies {
+        CREATE_SUSPENDED
+    } else {
+        0
+    };
     console | suspended
 }
 
@@ -839,9 +922,16 @@ fn process_start_key(pid: sysinfo::Pid, _process: &sysinfo::Process) -> io::Resu
     let mut exit: FILETIME = unsafe { std::mem::zeroed() };
     let mut kernel: FILETIME = unsafe { std::mem::zeroed() };
     let mut user: FILETIME = unsafe { std::mem::zeroed() };
-    let queried = unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
-    let query_error = if queried == 0 { Some(io::Error::last_os_error()) } else { None };
-    unsafe { CloseHandle(handle); }
+    let queried =
+        unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
+    let query_error = if queried == 0 {
+        Some(io::Error::last_os_error())
+    } else {
+        None
+    };
+    unsafe {
+        CloseHandle(handle);
+    }
     if let Some(error) = query_error {
         return Err(error);
     }
@@ -862,10 +952,18 @@ fn spawn_creation_flags(
     parent_has_console: bool,
     kill_when_owner_dies: bool,
 ) -> u32 {
-    let no_window = if parent_has_console { 0 } else { CREATE_NO_WINDOW };
+    let no_window = if parent_has_console {
+        0
+    } else {
+        CREATE_NO_WINDOW
+    };
     // Owner-death children start suspended and are resumed once they are in the
     // job (#887); see `contain_and_resume`.
-    let suspended = if kill_when_owner_dies { CREATE_SUSPENDED } else { 0 };
+    let suspended = if kill_when_owner_dies {
+        CREATE_SUSPENDED
+    } else {
+        0
+    };
     group | priority | no_window | suspended
 }
 
@@ -1060,7 +1158,8 @@ fn async_process_times(process: HANDLE) -> io::Result<(u64, u64, u64)> {
     if unsafe { GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    let ticks =
+        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
     Ok((ticks(creation), ticks(user), ticks(kernel)))
 }
 
@@ -1163,7 +1262,9 @@ fn assign(child: Option<HANDLE>) -> io::Result<()> {
         ));
     };
     let job = create().map_err(|error| {
-        io::Error::other(format!("owner-death job object could not be created: {error}"))
+        io::Error::other(format!(
+            "owner-death job object could not be created: {error}"
+        ))
     })?;
     // SAFETY: `job.0` is the live job created above and `child` is the handle
     // Tokio/std owns for the child just spawned. On failure the job is closed
@@ -1171,16 +1272,18 @@ fn assign(child: Option<HANDLE>) -> io::Result<()> {
     if unsafe { AssignProcessToJobObject(job.0, child) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let mut jobs = JOBS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut jobs = JOBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     jobs.retain(job_may_contain_processes);
     jobs.push(job);
     Ok(())
 }
 #[path = "platform_win/sync_spawn.rs"]
 mod sync_spawn;
-pub use sync_spawn::{spawn_sync, spawn_sync_daemon, spawn_sync_daemon_with_inheritance};
 #[cfg(feature = "independent-spawn")]
 pub(crate) use sync_spawn::spawn_sync_owned_daemon;
+pub use sync_spawn::{spawn_sync, spawn_sync_daemon, spawn_sync_daemon_with_inheritance};
 
 /// Replace this process's image with `command`.
 ///
@@ -1205,7 +1308,12 @@ pub(crate) fn validate_spawn_argv_platform(
     cwd: Option<&std::path::Path>,
     env: Option<&[(std::ffi::OsString, std::ffi::OsString)]>,
 ) -> std::io::Result<()> {
-    let program = std::path::Path::new(argv.first().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "command argv must not be empty"))?);
+    let program = std::path::Path::new(argv.first().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "command argv must not be empty",
+        )
+    })?);
     let path_override = env.is_some_and(|entries| {
         entries
             .iter()
@@ -1234,23 +1342,32 @@ pub(crate) fn validate_spawn_argv_platform(
     Ok(())
 }
 
-
-pub(crate) fn prepare_argv_stdio(stdio: crate::platform::process::SpawnStdio<'_>) -> crate::platform::process::SpawnStdio<'_> { stdio }
+pub(crate) fn prepare_argv_stdio(
+    stdio: crate::platform::process::SpawnStdio<'_>,
+) -> crate::platform::process::SpawnStdio<'_> {
+    stdio
+}
 
 #[cfg(feature = "independent-spawn")]
-pub(crate) fn independent_exit_code(code: i32) -> i32 { code }
+pub(crate) fn independent_exit_code(code: i32) -> i32 {
+    code
+}
 
 #[cfg(all(test, feature = "independent-spawn"))]
 #[test]
 fn independent_exit_code_preserves_windows_high_bit() {
     assert_eq!(independent_exit_code(i32::MIN), i32::MIN);
-    assert_eq!(independent_exit_code(0xC0000005u32 as i32), 0xC0000005u32 as i32);
+    assert_eq!(
+        independent_exit_code(0xC0000005u32 as i32),
+        0xC0000005u32 as i32
+    );
 }
 
 #[cfg(test)]
 #[test]
 fn argv_platform_validation_rejects_empty_argv() {
-    let error = crate::platform::process::validate_spawn_argv_platform(&[], None, None).expect_err("empty argv must fail");
+    let error = crate::platform::process::validate_spawn_argv_platform(&[], None, None)
+        .expect_err("empty argv must fail");
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
 }
 
@@ -1271,10 +1388,19 @@ mod tests {
     #[test]
     fn owner_death_children_start_suspended_so_they_join_the_job_before_running() {
         const CREATE_SUSPENDED: u32 = 0x0000_0004;
-        assert_eq!(compat_tokio_creation_flags(false, true) & CREATE_SUSPENDED, CREATE_SUSPENDED);
+        assert_eq!(
+            compat_tokio_creation_flags(false, true) & CREATE_SUSPENDED,
+            CREATE_SUSPENDED
+        );
         assert_eq!(compat_tokio_creation_flags(true, true), CREATE_SUSPENDED);
-        assert_eq!(compat_tokio_creation_flags(false, false) & CREATE_SUSPENDED, 0);
-        assert_eq!(super::spawn_creation_flags(0, 0, true, true), CREATE_SUSPENDED);
+        assert_eq!(
+            compat_tokio_creation_flags(false, false) & CREATE_SUSPENDED,
+            0
+        );
+        assert_eq!(
+            super::spawn_creation_flags(0, 0, true, true),
+            CREATE_SUSPENDED
+        );
         assert_eq!(super::spawn_creation_flags(0, 0, true, false), 0);
     }
 
@@ -1329,13 +1455,19 @@ mod tests {
         use windows_sys::Win32::System::JobObjects::IsProcessInJob;
 
         runtime().block_on(async {
-            let mut child = cmd_child("ping -n 6 127.0.0.1 > nul", true).spawn().unwrap();
+            let mut child = cmd_child("ping -n 6 127.0.0.1 > nul", true)
+                .spawn()
+                .unwrap();
             super::after_compat_tokio_spawn(&child, true).unwrap();
             let mut in_job = 0;
             // SAFETY: the handle is the live child handle Tokio owns; a null job
             // asks whether the process is in any job.
             let ok = unsafe {
-                IsProcessInJob(child.raw_handle().unwrap(), std::ptr::null_mut(), &mut in_job)
+                IsProcessInJob(
+                    child.raw_handle().unwrap(),
+                    std::ptr::null_mut(),
+                    &mut in_job,
+                )
             };
             assert_ne!(ok, 0, "IsProcessInJob failed");
             assert_ne!(in_job, 0, "the child must already be contained");
@@ -1434,7 +1566,9 @@ mod tests {
                 OsStr::new("\"")
             ]
         );
-        let output = command.output().expect("compat shell command should execute");
+        let output = command
+            .output()
+            .expect("compat shell command should execute");
         assert!(output.status.success());
         assert_eq!(output.stdout, b"shell-ok\r\n");
     }
@@ -1475,13 +1609,14 @@ mod endpoint_naming_tests {
         // broker, and the stability tests upstream would not notice.
         use super::ipc_endpoint_scope_bytes;
 
-        let mixed = ipc_endpoint_scope_bytes(std::path::Path::new(r"C:\Program Files\App\Broker.exe"));
+        let mixed =
+            ipc_endpoint_scope_bytes(std::path::Path::new(r"C:\Program Files\App\Broker.exe"));
         assert_eq!(mixed, b"c:/program files/app/broker.exe".to_vec());
 
-        let other = ipc_endpoint_scope_bytes(std::path::Path::new("c:/PROGRAM FILES/app/BROKER.exe"));
+        let other =
+            ipc_endpoint_scope_bytes(std::path::Path::new("c:/PROGRAM FILES/app/BROKER.exe"));
         assert_eq!(mixed, other);
     }
-
 }
 
 /// Pins the per-host answers that facade callers branch on, so a change to

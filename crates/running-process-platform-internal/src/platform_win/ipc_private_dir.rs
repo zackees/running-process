@@ -287,8 +287,7 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let directory = temporary.path().join("private");
         fs::create_dir_all(&directory).unwrap();
-        apply_protected_dacl_sddl(&directory, "D:P(A;OICI;FA;;;SY)(OA;OICI;FA;;;OW)")
-            .unwrap();
+        apply_protected_dacl_sddl(&directory, "D:P(A;OICI;FA;;;SY)(OA;OICI;FA;;;OW)").unwrap();
 
         assert!(!owner_private_directory(&directory).unwrap());
         assert_eq!(
@@ -319,7 +318,10 @@ mod tests {
         .unwrap();
         let unprotected = file_security_descriptor(&directory).unwrap();
         assert!(!unprotected.dacl_is_protected().unwrap());
-        assert_eq!(unprotected.dacl().unwrap().bytes().unwrap(), protected_bytes);
+        assert_eq!(
+            unprotected.dacl().unwrap().bytes().unwrap(),
+            protected_bytes
+        );
         assert!(!owner_private_directory(&directory).unwrap());
         assert_eq!(
             ensure_owner_private_directory(&directory).unwrap(),

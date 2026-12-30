@@ -94,8 +94,9 @@ pub fn spawn(
     listener.set_nonblocking(ListenerNonblockingMode::Both)?;
     task.start(deadline, cancelled)?;
     let stream = loop {
-        check(deadline, cancelled)
-            .map_err(|error| io::Error::new(error.kind(), "waiting for scheduler helper connection"))?;
+        check(deadline, cancelled).map_err(|error| {
+            io::Error::new(error.kind(), "waiting for scheduler helper connection")
+        })?;
         match listener.accept() {
             Ok(stream) => break stream,
             Err(error)

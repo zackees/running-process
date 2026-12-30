@@ -4,7 +4,9 @@ use std::io;
 
 use winapi::shared::minwindef::{DWORD, HMODULE};
 use winapi::um::processthreadsapi::GetCurrentProcess;
-use winapi::um::psapi::{EnumProcessModules, GetModuleFileNameExW, GetModuleInformation, MODULEINFO};
+use winapi::um::psapi::{
+    EnumProcessModules, GetModuleFileNameExW, GetModuleInformation, MODULEINFO,
+};
 
 use crate::platform::process::{LoadedImage, LoadedImageFormat};
 

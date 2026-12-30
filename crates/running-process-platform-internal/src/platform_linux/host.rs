@@ -40,7 +40,6 @@ fn privilege_from_effective_uid(euid: libc::uid_t) -> Option<PrivilegedIdentity>
     (euid == 0).then_some(PrivilegedIdentity::UnixRoot)
 }
 
-
 /// A stable identity for this user on this machine.
 ///
 /// The uid alone is not enough -- two machines both have a uid 1000 -- so it
@@ -377,7 +376,14 @@ mod tests {
     /// so it is asserted directly rather than only through a live environment.
     #[test]
     fn only_session_describing_variables_are_carried() {
-        for carried in ["LANG", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "LC_ALL", "LC_TIME"] {
+        for carried in [
+            "LANG",
+            "TZ",
+            "TMPDIR",
+            "XDG_RUNTIME_DIR",
+            "LC_ALL",
+            "LC_TIME",
+        ] {
             assert!(
                 describes_the_login_session(&OsString::from(carried)),
                 "{carried} describes the login session"

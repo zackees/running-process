@@ -30,14 +30,8 @@ async fn owner_death_supervisor_does_not_retain_child_stdout() {
     command
         .args(["-c", "exec 1>&-; exec sleep 30"])
         .stdout(Stdio::piped());
-    super::configure_command_for_owner(
-        &mut command,
-        false,
-        true,
-        None,
-        unsafe { libc::getpid() },
-    )
-    .expect("configure owner-death containment");
+    super::configure_command_for_owner(&mut command, false, true, None, unsafe { libc::getpid() })
+        .expect("configure owner-death containment");
 
     let mut child = command.spawn().expect("spawn stream-closing child");
     let mut stdout = child.stdout.take().expect("piped stdout");
@@ -56,20 +50,23 @@ async fn owner_death_supervisor_closes_multiple_fd_batches() {
 
     let extra_fds = (0..EXTRA_FD_COUNT)
         .map(|_| {
-            let fd = unsafe {
-                libc::open(
-                    c"/dev/null".as_ptr(),
-                    libc::O_RDONLY | libc::O_CLOEXEC,
-                )
-            };
-            assert!(fd >= 0, "open inheritable test descriptor: {}", std::io::Error::last_os_error());
+            let fd = unsafe { libc::open(c"/dev/null".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+            assert!(
+                fd >= 0,
+                "open inheritable test descriptor: {}",
+                std::io::Error::last_os_error()
+            );
             // SAFETY: `open` returned a new descriptor owned by this test.
             unsafe { OwnedFd::from_raw_fd(fd) }
         })
         .collect::<Vec<_>>();
 
     let mut probe = [-1; 2];
-    assert_eq!(unsafe { libc::pipe(probe.as_mut_ptr()) }, 0, "create EOF probe pipe");
+    assert_eq!(
+        unsafe { libc::pipe(probe.as_mut_ptr()) },
+        0,
+        "create EOF probe pipe"
+    );
     // SAFETY: `pipe` returned two new descriptors owned by this test.
     let probe_reader = unsafe { OwnedFd::from_raw_fd(probe[0]) };
     // SAFETY: `pipe` returned two new descriptors owned by this test.
@@ -86,14 +83,8 @@ async fn owner_death_supervisor_closes_multiple_fd_batches() {
 
     let mut command = tokio::process::Command::new("/bin/sleep");
     command.arg("30");
-    super::configure_command_for_owner(
-        &mut command,
-        false,
-        true,
-        None,
-        unsafe { libc::getpid() },
-    )
-    .expect("configure owner-death containment");
+    super::configure_command_for_owner(&mut command, false, true, None, unsafe { libc::getpid() })
+        .expect("configure owner-death containment");
 
     let mut child = command
         .spawn()
@@ -123,13 +114,8 @@ async fn owner_death_supervisor_closes_multiple_fd_batches() {
                 return Err(error);
             }
             let mut byte = 0_u8;
-            let bytes = unsafe {
-                libc::read(
-                    probe_reader.as_raw_fd(),
-                    (&mut byte as *mut u8).cast(),
-                    1,
-                )
-            };
+            let bytes =
+                unsafe { libc::read(probe_reader.as_raw_fd(), (&mut byte as *mut u8).cast(), 1) };
             return if bytes == 0 {
                 Ok(())
             } else if bytes < 0 {
@@ -142,8 +128,8 @@ async fn owner_death_supervisor_closes_multiple_fd_batches() {
             };
         }
     })
-        .await
-        .expect("join supervisor EOF probe");
+    .await
+    .expect("join supervisor EOF probe");
     child.kill().await.expect("kill descriptor-batch child");
     eof_result.expect("wait for supervisor to close the high-numbered descriptor");
 }

@@ -63,7 +63,10 @@ fn event_and_loss_helpers_preserve_trace_identity() {
     assert_eq!(event.sequence, 3);
     assert_eq!(event.pid, 42);
     assert_eq!(event.parent_pid, Some(7));
-    assert_eq!(event.executable.as_deref(), Some(std::path::Path::new("/bin/echo")));
+    assert_eq!(
+        event.executable.as_deref(),
+        Some(std::path::Path::new("/bin/echo"))
+    );
 
     let emitted = Mutex::new(Vec::new());
     emit_loss(
@@ -165,7 +168,10 @@ fn fatal_trace_cleanup_reports_loss_reaps_root_and_wakes_waiters() {
     assert!(child.try_wait().unwrap().is_some());
     let state = shared.state.lock().unwrap();
     assert!(state.done);
-    assert_eq!(state.tracer_error.as_deref(), Some("forced coverage cleanup"));
+    assert_eq!(
+        state.tracer_error.as_deref(),
+        Some("forced coverage cleanup")
+    );
     drop(state);
     assert!(matches!(
         &events.into_inner().unwrap()[0].kind,
@@ -213,12 +219,13 @@ fn exact_trace_round_trip_exposes_stdio_exit_and_idempotent_kill() {
     drop(child.take_stdin());
     let exit_code = loop {
         let code = child.try_wait_code().expect("trace state");
-        if let Some(code) = code.filter(|_| {
-            completed.load(std::sync::atomic::Ordering::Acquire)
-        }) {
+        if let Some(code) = code.filter(|_| completed.load(std::sync::atomic::Ordering::Acquire)) {
             break code;
         }
-        assert!(std::time::Instant::now() < deadline, "trace did not complete");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "trace did not complete"
+        );
         std::thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(exit_code, 7);
@@ -245,14 +252,16 @@ fn exact_trace_can_kill_a_running_root() {
     let completed_sink = Arc::clone(&completed);
     let mut command = std::process::Command::new("/bin/sleep");
     command.arg("30");
-    let mut child = TracedChildCleanup(start_exact_trace(
-        command,
-        Box::new(|_| {}),
-        Box::new(move || {
-            completed_sink.store(true, std::sync::atomic::Ordering::Release);
-        }),
-    )
-    .expect("start killable exact trace"));
+    let mut child = TracedChildCleanup(
+        start_exact_trace(
+            command,
+            Box::new(|_| {}),
+            Box::new(move || {
+                completed_sink.store(true, std::sync::atomic::Ordering::Release);
+            }),
+        )
+        .expect("start killable exact trace"),
+    );
     child.kill().expect("kill traced root");
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
@@ -260,7 +269,10 @@ fn exact_trace_can_kill_a_running_root() {
             assert_eq!(code, -9);
             break;
         }
-        assert!(std::time::Instant::now() < deadline, "trace kill did not complete");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "trace kill did not complete"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(completed.load(std::sync::atomic::Ordering::Acquire));
