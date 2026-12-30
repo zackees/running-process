@@ -83,7 +83,8 @@ fn security_fuzz_workflow_has_required_ci_controls() {
         .join("security-fuzz.yml");
     let workflow = read_to_string(&workflow_path);
 
-    assert_yaml_key(&workflow, "pull_request");
+    assert_yaml_key(&workflow, "push");
+    assert_contains(&workflow, "branches: [main]", "only fuzz pushes to main");
     assert_yaml_key(&workflow, "schedule");
     assert_yaml_key(&workflow, "workflow_dispatch");
     assert_contains(
@@ -118,13 +119,13 @@ fn security_fuzz_workflow_has_required_ci_controls() {
     );
     assert_contains(
         &workflow,
-        r#"if [[ "${{ github.event_name }}" == "pull_request" ]]; then"#,
-        "workflow must distinguish pull_request runs from longer runs",
+        r#"if [[ "${{ github.event_name }}" == "push" ]]; then"#,
+        "workflow must distinguish push runs from longer runs",
     );
     assert_contains(
         &workflow,
         r#"fuzz_seconds="${FUZZ_SECONDS:-30}""#,
-        "pull_request fuzz runs must default to 30 seconds per target",
+        "push fuzz runs must default to 30 seconds per target",
     );
     assert_contains(
         &workflow,
@@ -151,10 +152,9 @@ fn security_fuzz_workflow_has_required_ci_controls() {
         .lines()
         .find(|line| line.contains("soldr cargo fuzz run"))
         .unwrap_or_else(|| panic!("workflow must run soldr cargo fuzz run"));
-    // cargo-fuzz needs nightly; the repo's rust-toolchain.toml pins stable,
-    // so the run selects nightly explicitly.
+    // The fuzzer must share the workspace nightly.
     assert!(
-        fuzz_run.contains("RUSTUP_TOOLCHAIN=nightly"),
+        fuzz_run.contains("RUSTUP_TOOLCHAIN=nightly-2026-11-13 "),
         "cargo-fuzz run must select the nightly toolchain: {fuzz_run}"
     );
     assert!(
