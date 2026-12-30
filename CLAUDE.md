@@ -105,7 +105,9 @@ uv run --no-sync python -m ci lint            # what `./lint` wraps
 `soldr lint --check --cross-dylint --lib --bins` with the workspace nightly
 and amends the commit with tree-bound evidence. A paired client can use the
 Forge worker. PR CI checks the proof against the base policy and fails closed
-on missing or untrusted evidence. Merge groups always run Linux x64 tests
+on missing or untrusted evidence. A change to a protected CI surface also
+requires a successful manual quick run of CI on that exact branch commit.
+Re-run the PR verification after the manual run passes. Merge groups always run Linux x64 tests
 and reuse lint only with verified proof. Main runs lint and tests. Scheduled
 and full manual runs cover the native matrix, musl, coverage and all features.
 GitHub requires organization ownership to enable its native merge queue.

@@ -46,8 +46,8 @@ class CiPlan:
         )
 
 
-def plan(event: Event, *, gate_skip_lint: bool, full: bool, on_main: bool) -> CiPlan:
-    if event is Event.PR and not gate_skip_lint:
+def plan(event: Event, *, gate_skip_lint: bool, full: bool, on_main: bool, hosted: bool) -> CiPlan:
+    if event is Event.PR and not (gate_skip_lint or hosted):
         raise ValueError("Missing trusted lint proof for this head. Run ./attest before pushing.")
     nightly = event is Event.NIGHTLY
     matrix = nightly or (event is Event.MANUAL and full)
@@ -66,6 +66,7 @@ if __name__ == "__main__":
     decision = plan(
         Event(os.environ["GITHUB_EVENT_NAME"]),
         gate_skip_lint=os.environ["TRUSTED"] == "true" and os.environ["SKIP_LINT"] == "true",
+        hosted=os.environ["HOSTED_VALIDATION"] == "true",
         full=os.environ["FULL"] == "true",
         on_main=os.environ["GITHUB_REF"] == "refs/heads/main",
     )

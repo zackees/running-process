@@ -14,7 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CiPlanTests(unittest.TestCase):
-    def decision(self, event: str, trusted: str = "true", skip: str = "true", full: str = ""):
+    def decision(
+        self,
+        event: str,
+        trusted: str = "true",
+        skip: str = "true",
+        full: str = "",
+        hosted: str = "",
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "outputs"
             with patch.dict(
@@ -25,6 +32,7 @@ class CiPlanTests(unittest.TestCase):
                 TRUSTED=trusted,
                 SKIP_LINT=skip,
                 FULL=full,
+                HOSTED_VALIDATION=hosted,
             ):
                 runpy.run_path(str(ROOT / ".github/scripts/ci_plan.py"), run_name="__main__")
             result = json.loads(output.read_text().removeprefix("plan="))
@@ -38,6 +46,13 @@ class CiPlanTests(unittest.TestCase):
         for trust, skip in (("", "true"), ("true", "false"), ("true", ""), ("false", "true")):
             with self.assertRaises(ValueError):
                 self.decision("pull_request", trust, skip)
+
+    def test_hosted_policy_validation_is_pr_only(self):
+        self.assertEqual(self.decision("pull_request", "false", "false", hosted="true"), set())
+        self.assertEqual(
+            self.decision("merge_group", "false", "false", hosted="true"),
+            {"queue", "quick", "run_lint"},
+        )
 
     def test_queue_always_tests_and_only_reuses_verified_lint(self):
         self.assertEqual(self.decision("merge_group"), {"queue", "quick"})
