@@ -317,7 +317,7 @@ wheels = [
 
 [[package]]
 name = "running-process"
-version = "4.10.22"
+version = "4.10.23"
 source = { editable = "." }
 
 [package.optional-dependencies]
