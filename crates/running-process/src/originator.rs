@@ -211,12 +211,7 @@ fn is_parent_alive(system: &System, parent_pid: u32, child_start_time: u64) -> b
         return false;
     };
 
-    let parent_start_time = parent_process.start_time();
-    if parent_start_time > child_start_time {
-        return false;
-    }
-
-    true
+    parent_process.start_time() <= child_start_time
 }
 
 #[cfg(test)]
