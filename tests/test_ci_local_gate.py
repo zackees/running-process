@@ -59,14 +59,6 @@ class LocalGateProofTests(unittest.TestCase):
         self.assertFalse(local_gate._is_rooted(PureWindowsPath("C:relative")))
         self.assertTrue(local_gate._is_rooted(PureWindowsPath("C:\\work\\repo")))
 
-    def test_integration_label_preserves_additional_remote_coverage(self) -> None:
-        trust = (local_gate.ROOT / "local-gate.toml").read_text().split("[gate.trust]", 1)[1]
-        labels = next(line for line in trust.splitlines() if line.startswith("full-labels ="))
-        self.assertIn("ci-integration", json.loads(labels.split("=", 1)[1]))
-        workflow = (local_gate.ROOT / local_gate.WORKFLOW).read_text()
-        self.assertIn("integration-test:", workflow)
-        self.assertIn("'ci-integration'", workflow)
-
     def test_wrong_source_and_selection_never_prove_this_gate(self) -> None:
         cases = (
             FieldCase("workspace", ("/work/another-repo", "relative/repo")),
@@ -195,17 +187,6 @@ class LocalGateProofTests(unittest.TestCase):
             }
         )
         self.assertIsNotNone(self.error())
-
-    def test_lint_lane_lists_soldr_lint_and_no_rust_python_checks(self) -> None:
-        commands = [argv for argv, _ in local_gate.lint_commands()]
-        self.assertIn(
-            ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"],
-            commands,
-        )
-        self.assertIn(["soldr", "cargo", "fmt", "--all", "--", "--check"], commands)
-        self.assertTrue(
-            any(argv[-3:] == ["-m", "ci.lint", "--no-rust"] for argv in commands)
-        )
 
 
 if __name__ == "__main__":

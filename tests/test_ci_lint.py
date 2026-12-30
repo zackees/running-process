@@ -3,90 +3,6 @@ from __future__ import annotations
 from ci import lint as ci_lint
 
 
-def test_consolidated_host_lint_job_gates_both_workspace_dylints() -> None:
-    workflows = ci_lint.ROOT / ".github" / "workflows"
-    ci_workflow = (workflows / "ci.yml").read_text(encoding="utf-8")
-    reusable = (workflows / "ci-preflight.yml").read_text(encoding="utf-8")
-    # Lint never runs in ci-preflight.yml (GATE-016); it runs once in ci.yml:lint.
-    assert "ci.lint" not in reusable
-    assert "\n  dylint:\n" not in reusable
-    assert "\n  lint-gates:\n" not in reusable
-    lint_job = ci_workflow.split("\n  lint:\n", 1)[1].split("\n  linux-quick:\n", 1)[0]
-    assert "needs.ci-mode.outputs.skip_lint != 'true'" in lint_job
-    assert "uses: forge-ci/setup-soldr@v0" in lint_job
-    assert "ci/local_gate.py --lane lint" in lint_job
-    assert 'cargo-dylint-version: "6.6.0"' in lint_job
-    assert 'dylint-link-version: "6.6.0"' in lint_job
-    for name in ("ci-linux.yml", "ci-macos.yml", "ci-windows.yml"):
-        source = (workflows / name).read_text(encoding="utf-8")
-        assert "dylint:" not in source, name
-
-
-def test_default_pr_path_does_not_run_macos_or_windows_dylint() -> None:
-    main = (ci_lint.ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    jobs = main.split("\n\n")
-    for name in ("ci-macos.yml", "ci-windows.yml"):
-        job = next(j for j in jobs if f"uses: ./.github/workflows/{name}" in j)
-        assert "    if:" in job, f"{name} must stay gated behind its opt-in tier"
-        assert "schedule" in job
-        assert "ci-mac" in job or "ci-windows" in job
-
-
-def test_local_lint_runs_both_dylint_libraries_in_ci_order() -> None:
-    from ci import dylint_gate
-
-    first, second = dylint_gate.commands()
-    assert first[-2:] == ["--all", "--workspace"]
-    assert "running-process-platform-boundary" in second
-    prefix = ["soldr", "dylint"]
-    assert first[:2] == prefix
-    assert second[:2] == prefix
-    assert "--all" in second
-    ci_workflow = (ci_lint.ROOT / ".github" / "workflows" / "ci.yml").read_text(
-        encoding="utf-8"
-    )
-    assert dylint_gate.NIGHTLY in ci_workflow
-    assert f'cargo-dylint-version: "{dylint_gate.DYLINT_VERSION}"' in ci_workflow
-
-
-def test_dylint_gate_skips_without_toolchain_and_fails_when_required(monkeypatch, capsys) -> None:
-    from ci import dylint_gate
-
-    monkeypatch.setattr(dylint_gate, "missing_tools", lambda: ["install-it"])
-    monkeypatch.delenv(dylint_gate.REQUIRE_ENV, raising=False)
-    assert dylint_gate.main() == 0
-    assert "skipped" in capsys.readouterr().err
-    monkeypatch.setenv(dylint_gate.REQUIRE_ENV, "1")
-    assert dylint_gate.main() == 1
-    assert "FAILED" in capsys.readouterr().err
-
-
-def test_dylint_gate_runs_every_command_and_stops_at_the_first_violation(
-    monkeypatch,
-) -> None:
-    from ci import dylint_gate
-
-    monkeypatch.setattr(dylint_gate, "missing_tools", lambda: [])
-    seen: list[list[str]] = []
-
-    def fake_run(command, **kwargs):
-        seen.append(command)
-        assert kwargs["env"]["CARGO_TARGET_DIR"] == str(dylint_gate.TARGET_DIR)
-        return type("Result", (), {"returncode": 1 if len(seen) == 1 else 0})()
-
-    monkeypatch.setattr(dylint_gate.subprocess, "run", fake_run)
-    assert dylint_gate.main() == 1
-    assert seen == dylint_gate.commands()[:1]
-    seen.clear()
-    monkeypatch.setattr(
-        dylint_gate.subprocess,
-        "run",
-        lambda command, **kwargs: seen.append(command) or type("Result", (), {"returncode": 0})(),
-    )
-    assert dylint_gate.main() == 0
-    assert seen == dylint_gate.commands()
-
-
 def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> None:
     commands: list[list[str]] = []
     monkeypatch.setattr(
@@ -94,7 +10,6 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
         "repo_python",
         lambda: ci_lint.ROOT / ".venv" / "Scripts" / "python.exe",
     )
-    monkeypatch.setattr(ci_lint, "cargo_command", lambda *args: ["cargo", *args])
     monkeypatch.setattr(ci_lint, "load_env_helpers", lambda: (lambda: None, lambda: {}))
     monkeypatch.setattr(
         ci_lint,
@@ -108,6 +23,7 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
     timeout = str(ci_lint.DEFAULT_COMMAND_TIMEOUT_SECONDS)
     assert result == 0
     assert commands == [
+        ["soldr", "lint", "--check", "--cross-dylint"],
         [
             python,
             "-m",
@@ -343,66 +259,6 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
             "--timeout",
             timeout,
             "--",
-            "cargo",
-            "fmt",
-            "--all",
-            # Verify, never rewrite: plain `cargo fmt --all` exits 0 whether or
-            # not it changed anything, so it could never fail CI and it
-            # silently rewrote contributors' working trees. See #694.
-            "--",
-            "--check",
-        ],
-        [
-            python,
-            "-m",
-            "running_process.cli",
-            "--timeout",
-            timeout,
-            "--",
-            "cargo",
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ],
-        [
-            python,
-            "-m",
-            "running_process.cli",
-            "--timeout",
-            timeout,
-            "--",
-            python,
-            "-m",
-            "ruff",
-            "check",
-            "--fix",
-            "src",
-            "tests",
-            "ci",
-        ],
-        [
-            python,
-            "-m",
-            "running_process.cli",
-            "--timeout",
-            timeout,
-            "--",
-            python,
-            "-m",
-            "pyrighter",
-            "--baselinemode",
-            "lock",
-        ],
-        [
-            python,
-            "-m",
-            "running_process.cli",
-            "--timeout",
-            timeout,
-            "--",
             python,
             "-m",
             "ci.lint_python.keyboard_interrupt_checker",
@@ -416,7 +272,6 @@ def test_main_runs_lint_commands_through_running_process_cli(monkeypatch) -> Non
             "dist",
             ".build",
         ],
-        [python, "-m", "ci.dylint_gate"],
     ]
 
 
@@ -431,7 +286,7 @@ def test_merge_queue_runs_cancel_superseded_first_and_ends_with_janitor() -> Non
     assert "actions: write" in cancel
     assert "run: python3 -m ci.cancel_superseded" in cancel
     janitor = next(j for j in jobs if "\n  queue-cache-janitor:\n" in j)
-    assert "always() && github.event_name == 'merge_group'" in janitor
+    assert "fromJSON(needs.ci-mode.outputs.plan).queue" in janitor
     assert "group: cache-janitor\n      cancel-in-progress: false" in janitor
     assert "run: python3 -m ci_lint cache janitor --repo ." in janitor
     ids = {

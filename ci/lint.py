@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 from ci.dev_build import repo_python
-from ci.soldr import cargo_command
 
 ROOT = Path(__file__).resolve().parent.parent
 # Local default. A cold `cargo fmt --all` or `clippy --workspace` does not
@@ -58,10 +57,9 @@ def supervised_command(python: Path, *command: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # `--no-rust` (used by the consolidated host lint lane): skip rustfmt,
-    # Clippy, and Dylint here because `soldr lint` runs Rust linting directly.
     args = sys.argv[1:] if argv is None else argv
-    rust = "--no-rust" not in args
+    if "--guards-only" not in args and run(["soldr", "lint", "--check", "--cross-dylint", *args]):
+        return 1
     activate, _ = load_env_helpers()
     activate()
     python = repo_python()
@@ -76,38 +74,21 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if run(supervised_command(python, str(python), "-m", "ci.spawn_path_guard")) != 0:
         return 1
-    if run(
-        supervised_command(python, str(python), "-m", "ci.nextest_filter_guard")
-    ) != 0:
+    if run(supervised_command(python, str(python), "-m", "ci.nextest_filter_guard")) != 0:
         return 1
     if run(supervised_command(python, str(python), "-m", "ci.platform_boundary")) != 0:
         return 1
     if run(supervised_command(python, str(python), "-m", "ci.async_compliance_guard")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.minimal_async_platform_graph"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.minimal_async_platform_graph")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.kernel_substrate_contract"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.kernel_substrate_contract")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.backend_identity_contract"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.backend_identity_contract")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.frame_v1_codec_contract"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.frame_v1_codec_contract")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.daemon_registration_contract"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.daemon_registration_contract")) != 0:
         return 1
     if (
         run(supervised_command(python, str(python), "-m", "ci.daemon_registration_v2_contract"))
@@ -142,82 +123,11 @@ def main(argv: list[str] | None = None) -> int:
             flush=True,
         )
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.docker_manifest_guard"))
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.docker_manifest_guard")) != 0:
         return 1
     if run(supervised_command(python, str(python), "-m", "ci.jemalloc_guard")) != 0:
         return 1
-    if (
-        run(supervised_command(python, str(python), "-m", "ci.cross_compiler_guard"))
-        != 0
-    ):
-        return 1
-    # `--check`, not write mode. Plain `cargo fmt --all` reformats the tree
-    # and exits 0 whether or not it changed anything, so it can essentially
-    # never fail: CI would reformat its checkout, throw it away, and report
-    # green while the committed tree drifted. It also silently rewrote
-    # contributors' working trees, sweeping unrelated files into their
-    # commits. Verifying instead of mutating fixes both. See #694.
-    if rust and (
-        run(supervised_command(python, *cargo_command("fmt", "--all", "--", "--check")))
-        != 0
-    ):
-        print(
-            "lint: formatting drift detected. Run `soldr cargo fmt --all` and "
-            "commit the result.",
-            file=sys.stderr,
-            flush=True,
-        )
-        return 1
-    if rust and (
-        run(
-            supervised_command(
-                python,
-                *cargo_command(
-                    "clippy",
-                    "--workspace",
-                    "--all-targets",
-                    "--",
-                    "-D",
-                    "warnings",
-                ),
-            )
-        )
-        != 0
-    ):
-        return 1
-    if (
-        run(
-            supervised_command(
-                python,
-                str(python),
-                "-m",
-                "ruff",
-                "check",
-                "--fix",
-                "src",
-                "tests",
-                "ci",
-            )
-        )
-        != 0
-    ):
-        return 1
-    if (
-        run(
-            supervised_command(
-                python,
-                str(python),
-                "-m",
-                "pyrighter",  # ci-lint: allow GEN-039 pyrighter via repo venv
-                "--baselinemode",
-                "lock",
-            )
-        )
-        != 0
-    ):
+    if run(supervised_command(python, str(python), "-m", "ci.cross_compiler_guard")) != 0:
         return 1
     # KeyboardInterrupt discipline (KBI001/KBI002). Scoped to `src`: the rule
     # is about library code, where an interrupt on a worker thread has to
@@ -247,12 +157,6 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
             flush=True,
         )
-        return 1
-    # Both custom Dylint libraries over the workspace (#1224). Unsupervised:
-    # a cold build of the nightly lint dependencies outlasts the per-command
-    # timeout, and the module skips (or, with RUNNING_PROCESS_REQUIRE_DYLINT=1,
-    # fails) by itself when the pinned toolchain is absent.
-    if rust and run([str(python), "-m", "ci.dylint_gate"]) != 0:
         return 1
     return 0
 

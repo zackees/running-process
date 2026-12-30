@@ -152,26 +152,26 @@ wheels = [
 
 [[package]]
 name = "maturin"
-version = "1.12.6"
+version = "1.17.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "tomli", marker = "python_full_version < '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0c/18/8b2eebd3ea086a5ec73d7081f95ec64918ceda1900075902fc296ea3ad55/maturin-1.12.6.tar.gz", hash = "sha256:d37be3a811a7f2ee28a0fa0964187efa50e90f21da0c6135c27787fa0b6a89db", size = 269165, upload-time = "2026-03-01T14:54:04.21Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/53/4427f05786a3c7bc83b7bad8ee4ddad0895cd10eb048908673b61318cd24/maturin-1.17.3.tar.gz", hash = "sha256:0c3eb43b2bdabbb9b2038730b7c0a6ceb1f476c396a9321aa96efa5e41067669", size = 534576, upload-time = "2026-12-29T00:04:22.084Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/8b/9ddfde8a485489e3ebdc50ee3042ef1c854f00dfea776b951068f6ffe451/maturin-1.12.6-py3-none-linux_armv6l.whl", hash = "sha256:6892b4176992fcc143f9d1c1c874a816e9a041248eef46433db87b0f0aff4278", size = 9789847, upload-time = "2026-03-01T14:54:09.172Z" },
-    { url = "https://files.pythonhosted.org/packages/ef/e8/5f7fd3763f214a77ac0388dbcc71cc30aec5490016bd0c8e6bd729fc7b0a/maturin-1.12.6-py3-none-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:c0c742beeeef7fb93b6a81bd53e75507887e396fd1003c45117658d063812dad", size = 19023833, upload-time = "2026-03-01T14:53:46.743Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/7f/706ff3839c8b2046436d4c2bc97596c558728264d18abc298a1ad862a4be/maturin-1.12.6-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:2cb41139295eed6411d3cdafc7430738094c2721f34b7eeb44f33cac516115dc", size = 9821620, upload-time = "2026-03-01T14:54:12.04Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/9c/70917fb123c8dd6b595e913616c9c72d730cbf4a2b6cac8077dc02a12586/maturin-1.12.6-py3-none-manylinux_2_12_i686.manylinux2010_i686.musllinux_1_1_i686.whl", hash = "sha256:351f3af1488a7cbdcff3b6d8482c17164273ac981378a13a4a9937a49aec7d71", size = 9849107, upload-time = "2026-03-01T14:53:48.971Z" },
-    { url = "https://files.pythonhosted.org/packages/59/ea/f1d6ad95c0a12fbe761a7c28a57540341f188564dbe8ad730a4d1788cd32/maturin-1.12.6-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:6dbddfe4dc7ddee60bbac854870bd7cfec660acb54d015d24597d59a1c828f61", size = 10242855, upload-time = "2026-03-01T14:53:44.605Z" },
-    { url = "https://files.pythonhosted.org/packages/93/1b/2419843a4f1d2fb4747f3dc3d9c4a2881cd97a3274dd94738fcdf0835e79/maturin-1.12.6-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:8fdb0f63e77ee3df0f027a120e9af78dbc31edf0eb0f263d55783c250c33b728", size = 9674972, upload-time = "2026-03-01T14:53:52.763Z" },
-    { url = "https://files.pythonhosted.org/packages/71/46/b60ab2fc996d904b40e55bd475599dcdccd8f7ad3e649bf95e87970df466/maturin-1.12.6-py3-none-manylinux_2_17_armv7l.manylinux2014_armv7l.musllinux_1_1_armv7l.whl", hash = "sha256:fa84b7493a2e80759cacc2e668fa5b444d55b9994e90707c42904f55d6322c1e", size = 9645755, upload-time = "2026-03-01T14:53:58.497Z" },
-    { url = "https://files.pythonhosted.org/packages/a4/96/03f2b55a8c226805115232fc23c4a4f33f0c9d39e11efab8166dc440f80d/maturin-1.12.6-py3-none-manylinux_2_17_ppc64le.manylinux2014_ppc64le.musllinux_1_1_ppc64le.whl", hash = "sha256:e90dc12bc6a38e9495692a36c9e231c4d7e0c9bfde60719468ab7d8673db3c45", size = 12737612, upload-time = "2026-03-01T14:54:05.393Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/c2/648667022c5b53cdccefa67c245e8a984970f3045820f00c2e23bdb2aff4/maturin-1.12.6-py3-none-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:06fc8d089f98623ce924c669b70911dfed30f9a29956c362945f727f9abc546b", size = 10455028, upload-time = "2026-03-01T14:54:07.349Z" },
-    { url = "https://files.pythonhosted.org/packages/63/d6/5b5efe3ca0c043357ed3f8d2b2d556169fdbf1ff75e50e8e597708a359d2/maturin-1.12.6-py3-none-manylinux_2_31_riscv64.musllinux_1_1_riscv64.whl", hash = "sha256:75133e56274d43b9227fd49dca9a86e32f1fd56a7b55544910c4ce978c2bb5aa", size = 10014531, upload-time = "2026-03-01T14:53:54.548Z" },
-    { url = "https://files.pythonhosted.org/packages/68/d5/39c594c27b1a8b32a0cb95fff9ad60b888c4352d1d1c389ac1bd20dc1e16/maturin-1.12.6-py3-none-win32.whl", hash = "sha256:3f32e0a3720b81423c9d35c14e728cb1f954678124749776dc72d533ea1115e8", size = 8553012, upload-time = "2026-03-01T14:53:50.706Z" },
-    { url = "https://files.pythonhosted.org/packages/94/66/b262832a91747e04051e21f986bd01a8af81fbffafacc7d66a11e79aab5f/maturin-1.12.6-py3-none-win_amd64.whl", hash = "sha256:977290159d252db946054a0555263c59b3d0c7957135c69e690f4b1558ee9983", size = 9890470, upload-time = "2026-03-01T14:53:56.659Z" },
-    { url = "https://files.pythonhosted.org/packages/e3/47/76b8ca470ddc8d7d36aa8c15f5a6aed1841806bb93a0f4ead8ee61e9a088/maturin-1.12.6-py3-none-win_arm64.whl", hash = "sha256:bae91976cdc8148038e13c881e1e844e5c63e58e026e8b9945aa2d19b3b4ae89", size = 8606158, upload-time = "2026-03-01T14:54:02.423Z" },
+    { url = "https://files.pythonhosted.org/packages/52/90/e1ac15c1f6225ad5704bce0e5b11de197a5c193e7dc1ce4ec8ced60cd3bb/maturin-1.17.3-py3-none-linux_armv6l.whl", hash = "sha256:5da1b02868205c6617058cecd6def62aa78acae85ae36eb60f74f67efe783713", size = 10517897, upload-time = "2026-12-29T00:03:48.514Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/89/01b2d0e62a0b279f3afeaf8cff903d9dfdbf222b77003448762d56f91709/maturin-1.17.3-py3-none-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:acda77fb73c018e01a65961abce7eb27e7efb79c289818d278733608bccd4d54", size = 20804294, upload-time = "2026-12-29T00:03:52.206Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/d5/23e9a6c6c2d56155c64f86ae00d0aab3444bf3b299060a33fc08918c886b/maturin-1.17.3-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:1f851ee515e5693d437eabda3708b2e735ad483072eafbbeb6827511d6639721", size = 10757680, upload-time = "2026-12-29T00:03:55.077Z" },
+    { url = "https://files.pythonhosted.org/packages/75/8d/57a3f85954fd0fb4fd567961716874a25d0881ddc5eef3390a2a02a1e9c6/maturin-1.17.3-py3-none-manylinux2010_i686.manylinux_2_12_i686.musllinux_1_1_i686.whl", hash = "sha256:95b603954972e299388bd90f0256dd6223e68f26f931cf5649402caab1c13124", size = 10687326, upload-time = "2026-12-29T00:03:57.855Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/7f/108d9e0315119c8fb771d96ed4c883007ef539c26cb8348c8e4771c20ee2/maturin-1.17.3-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:9b00f3605010486727a61e13927c01ea67f2028a1af50c6f72624c4726a4104f", size = 11220637, upload-time = "2026-12-29T00:04:00.049Z" },
+    { url = "https://files.pythonhosted.org/packages/55/92/a8105f00d37c9074e5b3c3fe436455e00bd6b68be421aa95d16fc8ae8d33/maturin-1.17.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:77abe6afdccaa75f23c47c5927b85ab8fdbf9e29148c22110f56533e4e86e8df", size = 10643888, upload-time = "2026-12-29T00:04:02.523Z" },
+    { url = "https://files.pythonhosted.org/packages/72/da/96bd45fba76bc2be32ee62eb066a045e8da4bfa163fc64cef815f497b020/maturin-1.17.3-py3-none-manylinux2014_armv7l.manylinux_2_17_armv7l.musllinux_1_1_armv7l.whl", hash = "sha256:26251f284aecdc9c5d414c07e3244798d9c8c7122b9c0d5edbeb96d203dc4cf6", size = 10380778, upload-time = "2026-12-29T00:04:04.97Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/eb/7d9c66a602f14b522f9580eca4fd5411da81872283154afe1f728714c78f/maturin-1.17.3-py3-none-manylinux2014_ppc64le.manylinux_2_17_ppc64le.musllinux_1_1_ppc64le.whl", hash = "sha256:5ea73a140145b96527ff5a8dfdb73ce7a063506e38e03f37a3cd86e6fa6c52b9", size = 16767906, upload-time = "2026-12-29T00:04:07.51Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/81/5e3c0b9e54511e978844b0b76cbcd8d276720b8b660b48306ecdf914f1ac/maturin-1.17.3-py3-none-manylinux2014_s390x.manylinux_2_17_s390x.whl", hash = "sha256:e9f32f504060acc3789c4b4b01934b5fe594bf633e72da748bf96ed053416fc7", size = 11707395, upload-time = "2026-12-29T00:04:10.044Z" },
+    { url = "https://files.pythonhosted.org/packages/38/6d/718c38afea7ae120c55df2a23629751f203e632d45c97f079a9d2e7336bf/maturin-1.17.3-py3-none-manylinux_2_31_riscv64.musllinux_1_1_riscv64.whl", hash = "sha256:6e38ba8ca4409f79f3809df46d92a865197318a9fa6d6483ab0bf324f70e8a73", size = 10697583, upload-time = "2026-12-29T00:04:12.355Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/a4/ec9392154be0442a452ae0cbdadb5401f7af4d5b74d978a94e0248008dd5/maturin-1.17.3-py3-none-win32.whl", hash = "sha256:496a970a4a12053d2fab3256bc4cf2d9ae2744e9b7b4bde9c6507f6cbbfdce11", size = 9322702, upload-time = "2026-12-29T00:04:15.296Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/e7/57d3e2a9264a9c12754e22d061e9f62d4ea799fc1896afbfa4279db35846/maturin-1.17.3-py3-none-win_amd64.whl", hash = "sha256:d31beb731064c63581ed0ffe627b3a5209eb7010308dcadd178bff4f812bb954", size = 10771352, upload-time = "2026-12-29T00:04:18.022Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/7a/2f088974f6d79cd90faa86d65435ee5e5c901715e89d181f388225f1072c/maturin-1.17.3-py3-none-win_arm64.whl", hash = "sha256:6703a55d99d8c026890fc9658c0bee056eda3d94498b9ac07b46109ba8f16d5d", size = 8887212, upload-time = "2026-12-29T00:04:20.327Z" },
 ]
 
 [[package]]
@@ -343,7 +343,7 @@ provides-extras = ["broker-v2"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "maturin", specifier = ">=1.7,<2" },
+    { name = "maturin", specifier = ">=1.15,<2" },
     { name = "protobuf", specifier = ">=7.34.1" },
     { name = "pyrighter", url = "https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl" },
     { name = "pytest", specifier = ">=8.0.0" },

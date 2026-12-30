@@ -300,8 +300,8 @@
             {
                 "code": "reportDictRecord",
                 "range": {
-                    "startColumn": 9,
-                    "endColumn": 32,
+                    "startColumn": 65,
+                    "endColumn": 88,
                     "lineCount": 1
                 }
             },
@@ -1204,30 +1204,6 @@
                     "endColumn": 67,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportTupleRecord",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 56,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportTupleRecord",
-                "range": {
-                    "startColumn": 23,
-                    "endColumn": 51,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportTupleRecord",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 63,
-                    "lineCount": 1
-                }
             }
         ],
         "./ci/minimal_async_platform_graph.py": [
@@ -1266,16 +1242,16 @@
             {
                 "code": "reportDictRecord",
                 "range": {
-                    "startColumn": 14,
-                    "endColumn": 34,
+                    "startColumn": 25,
+                    "endColumn": 45,
                     "lineCount": 1
                 }
             },
             {
                 "code": "reportDictRecord",
                 "range": {
-                    "startColumn": 5,
-                    "endColumn": 32,
+                    "startColumn": 61,
+                    "endColumn": 88,
                     "lineCount": 1
                 }
             },
@@ -3164,89 +3140,7 @@
                 }
             }
         ],
-        "./src/running_process/__init__.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/running_process/asyncio/__init__.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
             {
                 "code": "reportTypeIgnoreComment",
                 "range": {
@@ -3443,22 +3337,6 @@
             }
         ],
         "./src/running_process/cli.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 49,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 51,
-                    "endColumn": 79,
-                    "lineCount": 1
-                }
-            },
             {
                 "code": "reportDictRecord",
                 "range": {
@@ -4186,16 +4064,6 @@
                 }
             }
         ],
-        "./src/running_process/launch.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/running_process/line_iterator.py": [
             {
                 "code": "reportReturnType",
@@ -4252,8 +4120,8 @@
             {
                 "code": "reportUntypedDictAccess",
                 "range": {
-                    "startColumn": 21,
-                    "endColumn": 40,
+                    "startColumn": 80,
+                    "endColumn": 99,
                     "lineCount": 1
                 }
             },
@@ -4294,16 +4162,6 @@
                 "range": {
                     "startColumn": 56,
                     "endColumn": 69,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/running_process/process_utils.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
                     "lineCount": 1
                 }
             }
@@ -4416,8 +4274,8 @@
             {
                 "code": "reportDictRecord",
                 "range": {
-                    "startColumn": 9,
-                    "endColumn": 23,
+                    "startColumn": 28,
+                    "endColumn": 42,
                     "lineCount": 1
                 }
             },
@@ -4736,14 +4594,6 @@
         ],
         "./src/running_process/pty/_command.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 5,
@@ -4774,16 +4624,6 @@
                 "range": {
                     "startColumn": 19,
                     "endColumn": 25,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/running_process/pty/_errors.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
                     "lineCount": 1
                 }
             }
@@ -4840,14 +4680,6 @@
         ],
         "./src/running_process/pty/_interactive.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 8,
@@ -4888,25 +4720,7 @@
                 }
             }
         ],
-        "./src/running_process/pty/_process_helpers.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/running_process/pty/_pseudo_terminal.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
             {
                 "code": "reportTupleRecord",
                 "range": {
@@ -4992,14 +4806,6 @@
         ],
         "./src/running_process/pty/_pty_idle_waiter.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTupleRecord",
                 "range": {
                     "startColumn": 4,
@@ -5018,8 +4824,8 @@
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 38,
-                    "endColumn": 42,
+                    "startColumn": 88,
+                    "endColumn": 92,
                     "lineCount": 1
                 }
             },
@@ -5052,8 +4858,8 @@
             {
                 "code": "reportTupleRecord",
                 "range": {
-                    "startColumn": 5,
-                    "endColumn": 20,
+                    "startColumn": 73,
+                    "endColumn": 88,
                     "lineCount": 1
                 }
             },
@@ -5308,14 +5114,6 @@
         ],
         "./src/running_process/running_process/_core.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportDictRecord",
                 "range": {
                     "startColumn": 42,
@@ -5462,8 +5260,8 @@
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 72,
-                    "endColumn": 86,
+                    "startColumn": 76,
+                    "endColumn": 90,
                     "lineCount": 1
                 }
             },
@@ -5494,8 +5292,8 @@
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 28,
-                    "endColumn": 32,
+                    "startColumn": 91,
+                    "endColumn": 95,
                     "lineCount": 1
                 }
             },
@@ -5526,16 +5324,16 @@
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 83,
-                    "endColumn": 86,
+                    "startColumn": 86,
+                    "endColumn": 89,
                     "lineCount": 1
                 }
             },
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
-                    "startColumn": 28,
-                    "endColumn": 38,
+                    "startColumn": 89,
+                    "endColumn": 99,
                     "lineCount": 1
                 }
             },
@@ -5862,14 +5660,6 @@
         ],
         "./src/running_process/running_process_manager.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportStringlyTypedField",
                 "range": {
                     "startColumn": 4,
@@ -5928,14 +5718,6 @@
                 "range": {
                     "startColumn": 48,
                     "endColumn": 75,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 13,
-                    "endColumn": 36,
                     "lineCount": 1
                 }
             },
@@ -6110,14 +5892,6 @@
         ],
         "./tests/pty/test_pty_input_relay.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTypeIgnoreComment",
                 "range": {
                     "startColumn": 41,
@@ -6236,14 +6010,6 @@
         ],
         "./tests/test_async_expect_and_helpers.py": [
             {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 4,
-                    "endColumn": 32,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTypeIgnoreComment",
                 "range": {
                     "startColumn": 43,
@@ -6280,8 +6046,8 @@
             {
                 "code": "reportArgumentType",
                 "range": {
-                    "startColumn": 12,
-                    "endColumn": 15,
+                    "startColumn": 45,
+                    "endColumn": 48,
                     "lineCount": 1
                 }
             },
@@ -6304,8 +6070,8 @@
             {
                 "code": "reportArgumentType",
                 "range": {
-                    "startColumn": 16,
-                    "endColumn": 25,
+                    "startColumn": 40,
+                    "endColumn": 49,
                     "lineCount": 1
                 }
             },
@@ -6484,40 +6250,6 @@
                 }
             }
         ],
-        "./tests/test_console_detection.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 9,
-                    "endColumn": 32,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 13,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 13,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 13,
-                    "endColumn": 36,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./tests/test_console_io.py": [
             {
                 "code": "reportArgumentType",
@@ -6644,16 +6376,6 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 14,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./tests/test_contained_process_group.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 49,
                     "lineCount": 1
                 }
             }
@@ -7354,34 +7076,6 @@
                 }
             }
         ],
-        "./tests/test_native_async_coverage.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./tests/test_native_terminal_input.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 47,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 49,
-                    "endColumn": 73,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./tests/test_output_capture.py": [
             {
                 "code": "reportOperatorIssue",
@@ -7513,8 +7207,8 @@
                 "code": "reportOptionalContextManager",
                 "range": {
                     "startColumn": 13,
-                    "endColumn": 9,
-                    "lineCount": 3
+                    "endColumn": 87,
+                    "lineCount": 1
                 }
             },
             {
@@ -7960,14 +7654,6 @@
         ],
         "./tests/test_pty_trailing_backslash.py": [
             {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportTypeIgnoreComment",
                 "range": {
                     "startColumn": 49,
@@ -8082,16 +7768,6 @@
                 "range": {
                     "startColumn": 36,
                     "endColumn": 58,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./tests/test_rust_debug_trace.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 5,
-                    "endColumn": 28,
                     "lineCount": 1
                 }
             }

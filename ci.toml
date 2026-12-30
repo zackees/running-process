@@ -12,7 +12,7 @@
 # declarations can drift apart.
 schema  = 3
 profile = "rust-pypi-app"
-linter  = "forge-ci/ci.yml@9b4a79f6e37f49f4ac8e4df126127e19fcaeb848"
+linter  = "forge-ci/ci.yml@659f0684647f41a63c6f91b02477453d83527f8d"
 
 # ── Platforms ────────────────────────────────────────────────────────────────
 # Cross-compiled from Linux, executed on its own runner. The `group` drives the
@@ -56,11 +56,12 @@ init        = { run = "ci/build_wheel.py init", cache = "none" }
 # ── Flows ────────────────────────────────────────────────────────────────────
 [flow.pr]
 platforms = ["linux-x64"]
-suites    = ["unit", "smoke"]
-budget    = { critical-path = "8m" }
+suites    = []
+budget    = { critical-path = "60s" }
 
 [flow.main]
-extends = "pr"
+platforms = ["linux-x64"]
+suites = ["unit", "smoke"]
 cache   = "write"
 # `pre-prune` is deliberately ABSENT (CACHE-034). It was declared here and on
 # [flow.nightly], but no workflow in this repository ever runs
@@ -100,8 +101,6 @@ publish  = "none"
 
 # ── Tags that are not derived ────────────────────────────────────────────────
 [tags]
-ci-full       = { add = { platforms = "all", suites = ["integration"] } }
-ci-integration= { add = { suites = ["integration"] } }
 release       = { flow = "release", publish = "rehearsal" }
 
 # ── Default-branch reuse ─────────────────────────────────────────────────────

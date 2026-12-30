@@ -6,7 +6,7 @@ rm -rf dist
 rm -rf venv
 rm -rf .venv
 
-rm -rf *.egg-info
+rm -rf ./*.egg-info
 rm -rf .eggs
 rm -rf .tox
 rm -rf .cache

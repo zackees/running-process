@@ -2,7 +2,8 @@ name: Independent spawn
 
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - 'Cargo.lock'
       - 'Cargo.toml'
@@ -33,36 +34,7 @@ permissions:
   contents: read
 
 jobs:
-  # Read the exact PR head and the base's trust policy. Shadow mode reports
-  # proof without skipping remote coverage until a real pilot is validated.
-  ci-mode:
-    name: CI mode
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      trusted: ${{ steps.gate.outputs.trusted }}
-      skip_linux-quick: ${{ steps.gate.outputs.skip_linux-quick }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
-          path: .ci-lint
-          sparse-checkout: ci_lint
-          persist-credentials: false
-      - name: Local gate attestation
-        id: gate
-        run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
-
   docker-fixture-build:
-    needs: [ci-mode]
     name: docker-fixture-build (${{ matrix.target }})
     # Soldr's musl compiler catalogue currently runs on x86. Cross-build here;
     # the following job must execute each binary on its native architecture.
@@ -90,7 +62,7 @@ jobs:
           cache-key-suffix: independent-fixture-${{ matrix.target }}
           prebuild-deps: none
       - name: Install pinned musl standard library
-        run: soldr rustup target add ${{ matrix.target }} --toolchain 1.95.0
+        run: soldr rustup target add ${{ matrix.target }} --toolchain nightly-2026-11-13
       - name: Check fixture orchestration safety
         run: uv run --no-project --module unittest tests.test_ci_independent_broker_docker
       - name: Verify unavailable Linux user session
@@ -108,7 +80,7 @@ jobs:
           retention-days: 3
   docker-broker:
     name: docker-broker (${{ matrix.target }})
-    needs: [ci-mode, docker-fixture-build]
+    needs: [docker-fixture-build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     strategy:
@@ -133,7 +105,6 @@ jobs:
       - name: Verify native broker accounting without systemd
         run: uv run --no-project --module ci.independent_broker_docker --run-only "${{ runner.temp }}/fixture"
   scheduler:
-    needs: [ci-mode]
     name: scheduler (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:

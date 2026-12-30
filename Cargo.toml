@@ -61,13 +61,17 @@ targets = [
     "x86_64-apple-darwin",
 ]
 
-# `soldr lint` (RUST-034, soldr#3958) is the single Rust lint front door on the host.
-# Its Dylint step runs `dylint.toml`'s env-literal library. `ci/local_gate.py --lane lint`
-# runs `soldr cargo fmt --all -- --check` and the host platform-boundary Dylint beside it:
-# an `extra` command cannot re-enter soldr (SOLDR_REENTRANCY_GUARD), and the built-in `fmt`
-# step rewrites cfg-gated `#[path]`/`include!` platform fragments that `cargo fmt` leaves alone.
+# The Dylint libraries share the workspace nightly. Cargo Dylint copies
+# the finished cdylibs after linking, outside zccache's staging directory.
 [workspace.metadata.soldr.lint]
-steps = ["clippy", "dylint"]
+extra = [
+    ["uv", "run", "--no-sync", "python", "-m", "pyrighter", "--baselinemode", "lock"],
+]
+
+[workspace.metadata.soldr.lint.python]
+paths = ["src", "tests", "ci", ".github/scripts"]
+ruff = { version = "0.15.9", black = true, isort = true }
+basedpyright = { mode = "off" } # This repo locks its type baseline with Pyrighter.
 
 [profile.release]
 # Line tables for OUR crates, so a release-mode stack can be resolved to

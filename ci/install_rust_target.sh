@@ -18,7 +18,7 @@
 set -euo pipefail
 
 target="${1:?usage: install_rust_target.sh <target-triple> [toolchain]}"
-toolchain="${2:-1.95.0}"
+toolchain="${2:-nightly-2026-11-13}"
 
 soldr rustup target add "$target" --toolchain "$toolchain"
 

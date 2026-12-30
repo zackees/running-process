@@ -5,6 +5,7 @@ set -euo pipefail
 # apt mirrorlist. That endpoint can accept the connection and then stop
 # serving indexes for the lifetime of a CI job. Use the canonical archive
 # directly, with the ports archive for native arm64 runners.
+# shellcheck source=/dev/null
 . /etc/os-release
 : "${VERSION_CODENAME:?missing Ubuntu VERSION_CODENAME}"
 

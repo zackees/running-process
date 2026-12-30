@@ -22,12 +22,6 @@
             "conclusion": "success",
             "sections": [
               {
-                "name": "cargo build (workspace + all-targets, debug, --features client)",
-                "stage": "Main",
-                "status": "completed",
-                "conclusion": "success"
-              },
-              {
                 "name": "Dev wheel build",
                 "stage": "Main",
                 "status": "completed",

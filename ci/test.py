@@ -74,7 +74,7 @@ def _rust_coverage_doctest_command() -> list[str]:
     return cargo_command("test", "--workspace", "--all-features", "--doc")
 
 
-def _rust_all_features_test_args(*, build_only: bool = False) -> list[str]:
+def _rust_all_features_test_args() -> list[str]:
     """Extra nextest arguments for the every-feature pass (#1083).
 
     `brokered_backend_ui` is excluded for the same reason the coverage pass
@@ -90,7 +90,7 @@ def _rust_all_features_test_args(*, build_only: bool = False) -> list[str]:
     # failure occurs early. Failures still produce a nonzero nextest exit.
     return [
         "--all-features",
-        *([] if build_only else ["--no-fail-fast"]),
+        "--no-fail-fast",
         "-E",
         "not test(/^brokered_backend_ui::/)",
     ]
@@ -140,9 +140,7 @@ def _rust_coverage_binary_build_command() -> list[str]:
     )
 
 
-def _rust_coverage_process_smoke_command(
-    python: Path, coverage_env: dict[str, str]
-) -> list[str]:
+def _rust_coverage_process_smoke_command(python: Path, coverage_env: dict[str, str]) -> list[str]:
     bin_dir = _rust_coverage_profile_dir(coverage_env) / "debug"
     return [
         str(python),
@@ -182,9 +180,7 @@ def _decode_coverage_environment_value(value: str, *, posix: bool) -> str:
             f"coverage: invalid shell-escaped environment value: {value!r}"
         ) from error
     if len(decoded) != 1:
-        raise RuntimeError(
-            f"coverage: ambiguous shell-escaped environment value: {value!r}"
-        )
+        raise RuntimeError(f"coverage: ambiguous shell-escaped environment value: {value!r}")
     return decoded[0]
 
 
@@ -200,9 +196,7 @@ def _rust_coverage_environment() -> dict[str, str]:
     )
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise RuntimeError(
-            f"coverage: environment command failed ({result.returncode}): {detail}"
-        )
+        raise RuntimeError(f"coverage: environment command failed ({result.returncode}): {detail}")
 
     coverage_env: dict[str, str] = {}
     for line in result.stdout.splitlines():
@@ -733,9 +727,7 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
         os.environ["RUNNING_PROCESS_REQUIRE_NATIVE_DEBUGGER_SYMBOLS"] = "1"
     if live_only:
         os.environ["RUNNING_PROCESS_LIVE_TESTS"] = "1"
-    os.environ.setdefault(
-        "RUNNING_PROCESS_TEST_TIMEOUT_SECONDS", DEFAULT_TEST_TIMEOUT_SECONDS
-    )
+    os.environ.setdefault("RUNNING_PROCESS_TEST_TIMEOUT_SECONDS", DEFAULT_TEST_TIMEOUT_SECONDS)
     python = Path(sys.executable)
     coverage_env: dict[str, str] = {}
     if coverage:
@@ -920,9 +912,7 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
             # fixture costs coverage, not a red suite.
             if (
                 run(
-                    cargo_command(
-                        "build", "--manifest-path", "testbins-tokio/Cargo.toml"
-                    ),
+                    cargo_command("build", "--manifest-path", "testbins-tokio/Cargo.toml"),
                     extra_env={"RUSTFLAGS": "--cfg tokio_unstable"},
                 )
                 != 0
@@ -933,17 +923,8 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
                     file=sys.stderr,
                 )
 
-            # Step 1: compile all test binaries (no supervisor, no timeout)
-            build_args = cargo_command("nextest", "run", "--workspace", "--no-run")
-            if all_features:
-                build_args += _rust_all_features_test_args(build_only=True)
-            if run(build_args) != 0:
-                return 1
-
-            # Step 2: run the pre-built tests. nextest's per-test wall clock
-            # comes from `.config/nextest.toml`; do not wrap it in the CLI's
-            # output-idle watchdog. Quiet test compilation is not a hang, and
-            # nextest already isolates, names, and terminates an overdue test.
+            # Nextest compiles and runs in one invocation. A separate
+            # --no-run pass resolves the same workspace a second time.
             cargo_test_args = cargo_command("nextest", "run", "--workspace")
             if all_features:
                 cargo_test_args += _rust_all_features_test_args()
@@ -1015,11 +996,7 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
         # buys nothing and costs a full second pass.
         cov_first = list(_COV_PYTEST_FIRST) if coverage else []
         if not rust_only and not _pytest_exit_is_acceptable(
-            run(
-                _supervised_pytest_command(
-                    python, "-m", "not live", *cov_first, *pytest_args
-                )
-            ),
+            run(_supervised_pytest_command(python, "-m", "not live", *cov_first, *pytest_args)),
             pytest_args,
         ):
             return 1
@@ -1042,11 +1019,7 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
     if live_tests_enabled():
         cov_append = list(_COV_PYTEST_APPEND) if coverage else []
         if not _pytest_exit_is_acceptable(
-            run_live(
-                _supervised_pytest_command(
-                    python, "-m", "live", *cov_append, *pytest_args
-                )
-            ),
+            run_live(_supervised_pytest_command(python, "-m", "live", *cov_append, *pytest_args)),
             pytest_args,
         ):
             return 1

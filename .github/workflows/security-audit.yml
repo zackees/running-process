@@ -35,9 +35,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-    outputs:
-      trusted: ${{ steps.gate.outputs.trusted }}
-      skip_linux-quick: ${{ steps.gate.outputs.skip_linux-quick }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -47,13 +44,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 659f0684647f41a63c6f91b02477453d83527f8d
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
       - name: Local gate attestation
         id: gate
-        run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
+        run: PYTHONPATH=.ci-lint python3 -P -m ci_lint local-gate verify --repo . --trust --github-output
 
   cargo-audit:
     needs: [ci-mode]

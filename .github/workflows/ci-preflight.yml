@@ -73,6 +73,12 @@ jobs:
       RUST_LIB_BACKTRACE: "full"
       # ci-tests forbids bulk target snapshots; keep the existing parallel
       # nextest execution rather than setup-soldr's conservative default.
+      # Disposable runners cannot reuse Cargo incremental state. Keep
+      # workspace line tables for the symbolication tests and cache objects
+      # through Soldr across wheel, fixture and nextest invocations.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
       NEXTEST_TEST_THREADS: "num-cpus"
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +151,9 @@ jobs:
       # crate for its tests and maturin builds the wheel; neither could reuse
       # this copy.
       - name: cargo build (workspace + all-targets, debug, --features client)
+        if: ${{ inputs.integration-test || inputs.rustdoc }}
+        # Nightly also checks examples and benches. The quick lane lets
+        # nextest compile its own graph once, after installing the wheel.
         # The extra features mirror what running-process-py requests, so the
         # unified feature set matches nextest's full-workspace build and the
         # crates built here are reused instead of rebuilt.

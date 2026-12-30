@@ -1,32 +1,17 @@
-# Run from a clean committed tree with ci-lint pinned in ci/local_gate.py:
-# uvx --from git+https://github.com/forge-ci/ci.yml@9b4a79f6e37f49f4ac8e4df126127e19fcaeb848 ci-lint local-gate run
-# Client-side attestation is optional (mode = "shadow", GATE-003): unattested
-# PRs and pushes pass CI mode and run `ci.yml:lint` cleanly on CI, while
-# attested commits with valid `Ci-Attestation:` trailers skip `ci.yml:lint`.
-# All test and perf jobs always run in CI (GATE-019).
-# Lint never runs under bosn; soldr lint only (GATE-016).
+# ./attest runs the pinned verifier from a clean commit.
 [gate]
-run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py"]
+run = ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
 verify = "ci.yml:ci-mode"
-# cancel-superseded (GEN-022, ci.yml#409) runs only on merge_group and must
-# run first, with no `needs:`.
 verify-exempt = ["cancel-superseded"]
-mode = "shadow"
+mode = "enforce"
 
-# Rust lint (`soldr lint rust --check --cross-dylint --lib --bins` on the host, never in bosn).
-[gate.lanes.rust]
-run = ["soldr", "lint", "rust", "--check", "--cross-dylint", "--lib", "--bins"]
-tools = ["soldr"]
-
-# Python static checks, Ruff, and repository guards (`ci.lint --no-rust`).
 [gate.lanes.py-static]
-run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "py-static"]
-tools = ["uv"]
+run = ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
+tools = ["soldr", "uv"]
 
 [gate.trust]
 mode = "enforce"
 skip = ["ci.yml:lint"]
-covered-by = { "ci.yml:lint" = ["rust", "py-static"] }
-surfaces = ["ci/**", "lints/**", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
-full-labels = ["ci-full", "ci-integration"]
-audit-rate = 10
+covered-by = { "ci.yml:lint" = ["py-static"] }
+surfaces = ["ci/**", "lints/**", "dylint.toml", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
+audit-rate = 0

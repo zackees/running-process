@@ -101,17 +101,18 @@ uv run --no-sync python -m ci guard-kernel-substrate  # resolver dependency cont
 uv run --no-sync python -m ci lint            # what `./lint` wraps
 ```
 
-**CI tiers.** `.github/workflows/ci.yml` runs one Linux x64 lint, Dylint,
-build, and unit-test lane on every PR and main push. PR labels opt into
-integration tests (`ci-integration`), Windows tests (`ci-windows`), macOS
-tests (`ci-mac`), or the complete matrix (`ci-full`). Nightly runs the full
-matrix, coverage, all-features checks, and cache-budget maintenance. The
-Linux full suite includes x86/ARM glibc and x86/ARM musl; platform suites
-include x64 and ARM.
+**CI tiers.** Run `./attest` on a clean commit before pushing. It runs
+`soldr lint --check --cross-dylint --lib --bins` with the workspace nightly
+and amends the commit with tree-bound evidence. A paired client can use the
+Forge worker. PR CI checks the proof against the base policy and fails closed
+on missing or untrusted evidence. Merge groups always run Linux x64 tests
+and reuse lint only with verified proof. Main runs lint and tests. Scheduled
+and full manual runs cover the native matrix, musl, coverage and all features.
+GitHub requires organization ownership to enable its native merge queue.
 
 **Feature-gated tests on Windows and macOS** (#1083). The quick suite uses
-default features. `.github/workflows/ci-all-features.yml` runs nightly, on a
-full manual dispatch, and on PRs carrying the `ci-full` label. Reproduce it
+default features. `.github/workflows/ci-all-features.yml` runs nightly and on a
+full manual dispatch. Reproduce it
 locally with the same module CI invokes:
 ```bash
 uv run --no-sync --module ci.test --all-features --rust-only
@@ -123,8 +124,7 @@ exact rustc diagnostics, which differ per host.
 **Linting:**
 ```bash
 ./lint                           # Full suite: ruff + pyrighter + KBI checker + spawn-path-guard
-uv run ruff check --fix src tests
-uv run pyrighter --baselinemode lock
+soldr lint python --fix           # Format and check Python
 ```
 
 The lint pass also runs `ci/spawn_path_guard.py`, which forbids raw `Command::new` / `.spawn()` / `portable_pty` / `CreatePipe` / `ChildStd*::from` outside the sanitized spawn layer. New call sites need an explicit allowlist entry with a justification comment — see existing entries for the shape.

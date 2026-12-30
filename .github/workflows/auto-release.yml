@@ -546,7 +546,7 @@ jobs:
           version: ${{ env.SOLDR_VERSION }}
 
       - name: Install ${{ matrix.target }} standard library
-        run: soldr rustup target add ${{ matrix.target }} --toolchain 1.95.0
+        run: soldr rustup target add ${{ matrix.target }} --toolchain nightly-2026-11-13
 
       - uses: actions/setup-python@v5
         with:
@@ -840,7 +840,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.95.0"
+          toolchain: "nightly-2026-11-13"
 
       - name: Set up Soldr for crate publication
         uses: forge-ci/setup-soldr@v0

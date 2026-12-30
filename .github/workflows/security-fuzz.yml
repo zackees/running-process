@@ -1,7 +1,8 @@
 name: security-fuzz
 
 on:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - ".github/workflows/security-fuzz.yml"
       - "crates/running-process/fuzz/**"
@@ -25,36 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Read the exact PR head and the base's trust policy. Shadow mode reports
-  # proof without skipping remote coverage until a real pilot is validated.
-  ci-mode:
-    name: CI mode
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      trusted: ${{ steps.gate.outputs.trusted }}
-      skip_linux-quick: ${{ steps.gate.outputs.skip_linux-quick }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
-          path: .ci-lint
-          sparse-checkout: ci_lint
-          persist-credentials: false
-      - name: Local gate attestation
-        id: gate
-        run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
-
   cargo-fuzz:
-    needs: [ci-mode]
     name: cargo-fuzz (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -117,7 +89,7 @@ jobs:
           linker: platform-default
 
       - name: Install nightly toolchain
-        run: soldr rustup toolchain install nightly --profile minimal
+        run: soldr rustup toolchain install nightly-2026-11-13 --profile minimal
 
       - name: Restore fuzz corpus
         id: fuzz-corpus
@@ -135,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+          if [[ "${{ github.event_name }}" == "push" ]]; then
             fuzz_seconds="${FUZZ_SECONDS:-30}"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             fuzz_seconds="${{ inputs.fuzz_seconds }}"
@@ -171,7 +143,7 @@ jobs:
           # cargo-fuzz picks its default target from the triple it was itself
           # built for, which depends on how it was installed rather than on
           # anything this workflow states.
-          RUSTUP_TOOLCHAIN=nightly soldr cargo fuzz run             --target x86_64-unknown-linux-gnu             "${{ matrix.target }}"             -- -max_total_time="${FUZZ_SECONDS}" -timeout=30
+          RUSTUP_TOOLCHAIN=nightly-2026-11-13 soldr cargo fuzz run             --target x86_64-unknown-linux-gnu             "${{ matrix.target }}"             -- -max_total_time="${FUZZ_SECONDS}" -timeout=30
 
       # #1216: grow the corpus only from main (scheduled) runs; PR runs
       # restore main's corpus but never write a PR-scoped entry.

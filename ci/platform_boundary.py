@@ -153,9 +153,7 @@ ARTIFACT_ZONES: tuple[ArtifactZone, ...] = (
         # entry. Both are load-bearing, not incidental breadth.
         host_keys=frozenset({"unix", "windows", "target_os", "target_arch"}),
         host_values=frozenset({"linux", "macos", "android", "x86_64", "aarch64"}),
-        native_imports=frozenset(
-            {"libc", "windows_sys", "std::os::unix", "std::os::windows"}
-        ),
+        native_imports=frozenset({"libc", "windows_sys", "std::os::unix", "std::os::windows"}),
     ),
     ArtifactZone(
         name="probe-capture",
@@ -307,9 +305,7 @@ NATIVE_PATH = re.compile(r"\bstd\s*::\s*os\s*::\s*(unix|windows)\b")
 # platform an artifact is for, so a zone contract has to read the value.
 HOST_VALUE = re.compile(r"\b([a-z_]+)\s*=\s*\"([A-Za-z0-9_.-]+)\"")
 NATIVE_ROOT = re.compile(r"\b(libc|windows_sys)\s*::")
-CONCRETE_MODULE = re.compile(
-    r"\b(platform_win|platform_linux|platform_macos|platform_imp)\b"
-)
+CONCRETE_MODULE = re.compile(r"\b(platform_win|platform_linux|platform_macos|platform_imp)\b")
 RAW_PTY_CONTROL_PAYLOAD = re.compile(
     r"\b(?:PtyMasterControlToken|PtyChildControlToken)\b"
     r"|\b(?:raw_fd|raw_handle|process_group_leader)\s*:"
@@ -447,9 +443,7 @@ def parse_ledger(path: Path = LEDGER) -> list[Row]:
             )
         source, kind, normalized, ordinal_text = fields
         if kind not in KINDS:
-            raise ValueError(
-                f"{path.relative_to(ROOT)}:{line_number}: unknown kind {kind!r}"
-            )
+            raise ValueError(f"{path.relative_to(ROOT)}:{line_number}: unknown kind {kind!r}")
         try:
             ordinal = int(ordinal_text)
         except ValueError as exc:
@@ -457,9 +451,7 @@ def parse_ledger(path: Path = LEDGER) -> list[Row]:
                 f"{path.relative_to(ROOT)}:{line_number}: ordinal is not an integer"
             ) from exc
         if ordinal < 0:
-            raise ValueError(
-                f"{path.relative_to(ROOT)}:{line_number}: ordinal is negative"
-            )
+            raise ValueError(f"{path.relative_to(ROOT)}:{line_number}: ordinal is negative")
         rows.append(Row(source, kind, normalized, ordinal))
     return rows
 
@@ -467,18 +459,14 @@ def parse_ledger(path: Path = LEDGER) -> list[Row]:
 def validate_ledger(rows: list[Row]) -> list[str]:
     failures: list[str] = []
     if not rows:
-        return [
-            "ledger is empty; an empty ledger is only valid in the final consolidation phase"
-        ]
+        return ["ledger is empty; an empty ledger is only valid in the final consolidation phase"]
     all_sources = source_files()
     grouped: dict[tuple[str, str, str], list[int]] = collections.defaultdict(list)
     for row in rows:
         grouped[(row.path, row.kind, row.normalized)].append(row.ordinal)
         if row.path not in all_sources:
             failures.append(f"stale or out-of-scope row: {row.path}")
-        if row.path == f"{PLATFORM_CRATE}/src/lib.rs" or row.path.startswith(
-            CONCRETE_PREFIXES
-        ):
+        if row.path == f"{PLATFORM_CRATE}/src/lib.rs" or row.path.startswith(CONCRETE_PREFIXES):
             failures.append(f"allowed-zone row must be removed: {row.path}")
     for key, ordinals in sorted(grouped.items()):
         expected = list(range(len(ordinals)))
@@ -511,17 +499,13 @@ def manifest_occurrences() -> collections.Counter[tuple[str, str, str]]:
 
 def parse_manifest_ledger() -> collections.Counter[tuple[str, str, str]]:
     expected: collections.Counter[tuple[str, str, str]] = collections.Counter()
-    for line_number, raw in enumerate(
-        MANIFEST_LEDGER.read_text(encoding="utf-8").splitlines(), 1
-    ):
+    for line_number, raw in enumerate(MANIFEST_LEDGER.read_text(encoding="utf-8").splitlines(), 1):
         if not raw or raw.startswith("#"):
             continue
         fields = raw.split("\t")
         if len(fields) != 3:
             location = MANIFEST_LEDGER.relative_to(ROOT)
-            raise ValueError(
-                f"{location}:{line_number}: expected three tab-separated fields"
-            )
+            raise ValueError(f"{location}:{line_number}: expected three tab-separated fields")
         expected[tuple(fields)] += 1
     return expected
 
@@ -571,9 +555,7 @@ def artifact_zone_violations() -> list[str]:
     failures: list[str] = []
     for zone in ARTIFACT_ZONES:
         covered = sorted(
-            path
-            for path in source_files()
-            if path.startswith(zone.prefix) and "/src/" in path
+            path for path in source_files() if path.startswith(zone.prefix) and "/src/" in path
         )
         if not covered:
             failures.append(
@@ -583,9 +565,7 @@ def artifact_zone_violations() -> list[str]:
             continue
         for path in covered:
             failures.extend(
-                zone_text_violations(
-                    zone, path, (ROOT / path).read_text(encoding="utf-8")
-                )
+                zone_text_violations(zone, path, (ROOT / path).read_text(encoding="utf-8"))
             )
     return failures
 
@@ -620,19 +600,15 @@ def zone_text_violations(zone: ArtifactZone, path: str, text: str) -> list[str]:
         if kind == "native_import":
             if construct not in zone.native_imports:
                 failures.append(
-                    f"zone {zone.name!r} does not permit native import "
-                    f"{construct!r}: {path}"
+                    f"zone {zone.name!r} does not permit native import {construct!r}: {path}"
                 )
         elif kind in {"attr_cfg", "cfg_macro"}:
             if construct not in zone.host_keys:
                 failures.append(
-                    f"zone {zone.name!r} does not permit host key "
-                    f"{construct!r}: {path}"
+                    f"zone {zone.name!r} does not permit host key {construct!r}: {path}"
                 )
         else:
-            failures.append(
-                f"zone {zone.name!r} does not permit {kind} {construct!r}: {path}"
-            )
+            failures.append(f"zone {zone.name!r} does not permit {kind} {construct!r}: {path}")
 
     # Values, not just keys: checking keys alone would let a Windows-only
     # artifact grow a `target_os = "linux"` arm, since the key is the same.
@@ -640,9 +616,7 @@ def zone_text_violations(zone: ArtifactZone, path: str, text: str) -> list[str]:
     for match in HOST_VALUE.finditer(code_only(text, keep_strings=True)):
         key, value = match.group(1), match.group(2)
         if key in zone.host_keys and value not in zone.host_values:
-            failures.append(
-                f"zone {zone.name!r} does not permit {key} = {value!r}: {path}"
-            )
+            failures.append(f"zone {zone.name!r} does not permit {key} = {value!r}: {path}")
     return failures
 
 
@@ -685,7 +659,7 @@ def zone_dylint_alignment_violations() -> list[str]:
     reporting them, and the workspace gate failed with the boundary otherwise
     green. Catching that locally is cheaper than a CI round trip, because the
     Dylint lane needs a nightly toolchain; `./lint` runs it through
-    `ci.dylint_gate` when that toolchain is installed.
+    `soldr lint` on all declared platforms.
     """
     try:
         text = DYLINT_LINT_SOURCE.read_text(encoding="utf-8")
@@ -828,18 +802,14 @@ def parse_classes(
         source, kind, normalized, row_class, note = fields
         key = (source, kind, normalized)
         if key in classes:
-            problems.append(
-                f"{where}: {source} {kind} {normalized} is classified twice"
-            )
+            problems.append(f"{where}: {source} {kind} {normalized} is classified twice")
         if row_class not in ROW_CLASSES:
             problems.append(f"{where}: unknown class {row_class!r}")
         if not note.strip():
             problems.append(f"{where}: a classification needs a note saying why")
         if row_class == "compat-4x" and "5.0" not in note:
             problems.append(f"{where}: a compat-4x note must name its 5.0 retirement")
-        if row_class == "artifact-format" and not source.startswith(
-            ARTIFACT_FORMAT_PREFIXES
-        ):
+        if row_class == "artifact-format" and not source.startswith(ARTIFACT_FORMAT_PREFIXES):
             problems.append(
                 f"{where}: artifact-format is only valid in the probe artifact "
                 f"crates ({', '.join(ARTIFACT_FORMAT_PREFIXES)})"
@@ -862,37 +832,25 @@ def classification_violations(
         classes, problems = parse_classes()
     violations = list(problems or [])
     identities = {(row.path, row.kind, row.normalized) for row in rows}
-    for key in sorted(
-        {(r.path, r.kind, r.normalized) for r in unclassified_rows(rows, classes)}
-    ):
+    for key in sorted({(r.path, r.kind, r.normalized) for r in unclassified_rows(rows, classes)}):
         violations.append(
             f"unclassified row: {key[0]} {key[1]} {key[2]} needs a class in "
             "ci/platform_boundary.classes.tsv, or its host branch must move "
             "behind platform::*"
         )
     for key in sorted(set(classes) - identities):
-        violations.append(
-            f"stale classification: {key[0]} {key[1]} {key[2]} is not in the ledger"
-        )
-    violations.extend(
-        host_test_violations({k: v for k, v in classes.items() if k in identities})
-    )
+        violations.append(f"stale classification: {key[0]} {key[1]} {key[2]} is not in the ledger")
+    violations.extend(host_test_violations({k: v for k, v in classes.items() if k in identities}))
     return violations
 
 
 def is_test_file(path: str) -> bool:
     """Whether the whole file is test code, by the repo's naming conventions."""
     name = path.rsplit("/", 1)[-1]
-    return (
-        "/tests/" in path
-        or name == "tests.rs"
-        or name.endswith(("_tests.rs", "_test.rs"))
-    )
+    return "/tests/" in path or name == "tests.rs" or name.endswith(("_tests.rs", "_test.rs"))
 
 
-CFG_TEST_MOD = re.compile(
-    r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub\s+)?mod\s+\w+\s*\{"
-)
+CFG_TEST_MOD = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub\s+)?mod\s+\w+\s*\{")
 
 
 def test_module_spans(code: str) -> list[tuple[int, int]]:
@@ -923,11 +881,7 @@ def occurrence_offsets(text: str, kind: str, normalized: str) -> list[int]:
                     offsets.append(match.start(1) + ident.start())
     elif kind == "native_import":
         for match in [*NATIVE_PATH.finditer(code), *NATIVE_ROOT.finditer(code)]:
-            spelled = (
-                f"std::os::{match.group(1)}"
-                if match.re is NATIVE_PATH
-                else match.group(1)
-            )
+            spelled = f"std::os::{match.group(1)}" if match.re is NATIVE_PATH else match.group(1)
             if spelled == normalized:
                 offsets.append(match.start())
     else:

@@ -47,6 +47,8 @@ MAIN_GATE = re.compile(
 # setup-soldr's own ``auto`` mode skips saves on pull_request (setup-soldr#527).
 SOLDR_SAVE_GATE = re.compile(
     r"refs/heads/main|event_name\s*!=\s*'pull_request'"
+    r"|^\s*\$\{\{ fromJSON\(needs\.ci-mode\.outputs\.plan\)\.save_remote"
+    r" && 'auto' \|\| 'false' \}\}\s*$"
     r"|^\s*['\"]?(?:false|auto)['\"]?\s*$"
 )
 

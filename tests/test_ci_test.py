@@ -40,11 +40,6 @@ def _expected_build_tokio_fixture_cmd() -> list[str]:
     return ["cargo", "build", "--manifest-path", "testbins-tokio/Cargo.toml"]
 
 
-def _expected_cargo_build_tests_cmd() -> list[str]:
-    """Build the expected unsupervised nextest --no-run command."""
-    return ["cargo", "nextest", "run", "--workspace", "--no-run"]
-
-
 def _expected_cargo_test_cmd() -> list[str]:
     """Build the nextest command; nextest owns per-test timeouts."""
     cmd = [
@@ -355,7 +350,6 @@ def test_main_runs_pytest_through_running_process_cli(monkeypatch) -> None:
     assert commands == [
         _expected_build_testbins_cmd(),
         _expected_build_tokio_fixture_cmd(),
-        _expected_cargo_build_tests_cmd(),
         _expected_cargo_test_cmd(),
         _expected_seam_test_cmd(),
         _expected_daemon_spawn_cmd(),
@@ -435,7 +429,6 @@ def test_main_skips_linux_docker_preflight_on_github_actions(monkeypatch) -> Non
     assert commands == [
         _expected_build_testbins_cmd(),
         _expected_build_tokio_fixture_cmd(),
-        _expected_cargo_build_tests_cmd(),
         _expected_cargo_test_cmd(),
         _expected_seam_test_cmd(),
         _expected_daemon_spawn_cmd(),
@@ -479,7 +472,6 @@ def test_main_skips_linux_docker_preflight_when_env_requests_it(monkeypatch) -> 
     assert commands == [
         _expected_build_testbins_cmd(),
         _expected_build_tokio_fixture_cmd(),
-        _expected_cargo_build_tests_cmd(),
         _expected_cargo_test_cmd(),
         _expected_seam_test_cmd(),
         _expected_daemon_spawn_cmd(),
@@ -655,7 +647,6 @@ def test_main_builds_release_wheel_before_live_tests_when_symbols_required(
     assert commands == [
         _expected_build_testbins_cmd(),
         _expected_build_tokio_fixture_cmd(),
-        _expected_cargo_build_tests_cmd(),
         _expected_cargo_test_cmd(),
         _expected_seam_test_cmd(),
         _expected_daemon_spawn_cmd(),
@@ -877,11 +868,13 @@ def test_main_runs_coverage_when_the_preflight_passes(
     )
     wrappers: list[str | None] = []
     targets: list[str | None] = []
+
     def capture(cmd, extra_env=None):
         commands.append(list(cmd))
         wrappers.append(os.environ.get("SOLDR_RUSTC_WRAPPER"))
         targets.append(os.environ.get("CARGO_TARGET_DIR"))
         return 0
+
     monkeypatch.setattr(ci_test, "run", capture)
 
     result = ci_test.main(["--coverage"])
@@ -914,19 +907,9 @@ def test_all_features_pass_is_opt_in_and_names_what_it_skips() -> None:
     assert all_features is False
     assert rust_only is False
 
-    _, _, _, _, all_features, rust_only = ci_test.parse_args(
-        ["--all-features", "--rust-only"]
-    )
+    _, _, _, _, all_features, rust_only = ci_test.parse_args(["--all-features", "--rust-only"])
     assert all_features is True
     assert rust_only is True
-
-
-def test_all_features_build_args_do_not_include_execution_only_flags() -> None:
-    assert ci_test._rust_all_features_test_args(build_only=True) == [
-        "--all-features",
-        "-E",
-        "not test(/^brokered_backend_ui::/)",
-    ]
 
 
 def test_all_features_args_exclude_only_the_host_sensitive_ui_binary() -> None:
@@ -979,9 +962,11 @@ def test_main_restores_coverage_policy_on_exception(monkeypatch: pytest.MonkeyPa
 def test_llvm_sysroot_probe_uses_soldr(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     calls = []
     monkeypatch.setattr(ci_test, "soldr_command", lambda *args: ["soldr", *args])
+
     def run(command, **_kwargs):
         calls.append(command)
         return ci_test.subprocess.CompletedProcess(command, 0, str(tmp_path), "")
+
     monkeypatch.setattr(ci_test.subprocess, "run", run)
     assert ci_test._find_llvm_profdata() is None
     assert calls == [["soldr", "rustc", "--print", "sysroot"]]
@@ -1011,7 +996,10 @@ def test_probe_tree_fixture_keeps_relevant_dependency_evidence(
     ],
 )
 def test_interposer_fixture_build_matches_native_platform(
-    monkeypatch: pytest.MonkeyPatch, platform_name: str, package: str, has_seams: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    platform_name: str,
+    package: str,
+    has_seams: bool,
 ) -> None:
     monkeypatch.setattr(ci_test, "cargo_command", lambda *args: ["soldr", "cargo", *args])
     command = ci_test._interposer_build_command(platform_name)
@@ -1023,7 +1011,8 @@ def test_interposer_fixture_build_matches_native_platform(
 def test_probe_tree_fixture_rejects_failed_command(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ci_test, "cargo_command", lambda *args: ["soldr", "cargo", *args])
     monkeypatch.setattr(
-        ci_test.subprocess, "run",
+        ci_test.subprocess,
+        "run",
         lambda command, **_kwargs: ci_test.subprocess.CompletedProcess(command, 1, "", "bad tree"),
     )
     with pytest.raises(RuntimeError, match="bad tree"):
