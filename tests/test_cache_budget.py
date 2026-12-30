@@ -433,8 +433,8 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("needs: [linux-full, macos, windows, coverage, all-features]", ci)
-        self.assertIn("!cancelled() && github.event_name == 'schedule'", ci)
+        self.assertIn("needs: [ci-mode, linux-full, macos, windows, coverage, all-features]", ci)
+        self.assertIn("fromJSON(needs.ci-mode.outputs.plan).maintenance", ci)
         self.assertIn("uses: ./.github/workflows/cache-budget.yml", ci)
         self.assertNotIn("github.event_name == 'push'", ci)
 
