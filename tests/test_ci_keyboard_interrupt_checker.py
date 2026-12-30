@@ -211,6 +211,7 @@ class TestRepositoryIsClean(unittest.TestCase):
                 found.append(f"{path}:{violation.line} {violation.code}")
         self.assertEqual(found, [], f"unexpected KBI violations: {found}")
 
+
 class TestRuffDoesNotStripSuppressions(unittest.TestCase):
     """`ruff check --fix` must leave `# noqa: KBI00x` alone.
 

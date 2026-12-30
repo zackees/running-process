@@ -19,13 +19,13 @@ def test_missing_boundary_annotations_reports_missing_wrapper_requirements(
     lines = [
         "#[unsafe(no_mangle)]",
         "#[inline(never)]",
-        'pub extern \"C\" fn ok() {}',
+        'pub extern "C" fn ok() {}',
         *PADDING,
         "#[inline(never)]",
-        'pub extern \"C\" fn missing_no_mangle() {}',
+        'pub extern "C" fn missing_no_mangle() {}',
         *PADDING,
         "#[unsafe(no_mangle)]",
-        'pub extern \"C\" fn missing_inline() {}',
+        'pub extern "C" fn missing_inline() {}',
         *PADDING,
         "#[unsafe(no_mangle)]",
         "#[inline(never)]",
@@ -40,13 +40,13 @@ def test_missing_boundary_annotations_reports_missing_wrapper_requirements(
             TinyPdbSymbolSpec(
                 name="missing_no_mangle",
                 source=path.name,
-                needle='pub extern \"C\" fn missing_no_mangle() {}',
+                needle='pub extern "C" fn missing_no_mangle() {}',
                 category="api",
             ),
             TinyPdbSymbolSpec(
                 name="missing_inline",
                 source=path.name,
-                needle='pub extern \"C\" fn missing_inline() {}',
+                needle='pub extern "C" fn missing_inline() {}',
                 category="api",
             ),
             TinyPdbSymbolSpec(

@@ -70,9 +70,7 @@ def _render_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 
     positional = list(args.posonlyargs) + list(args.args)
     padding = [None] * (len(positional) - len(args.defaults))
-    for argument, default in zip(
-        positional, padding + list(args.defaults), strict=True
-    ):
+    for argument, default in zip(positional, padding + list(args.defaults), strict=True):
         rendered.append(argument.arg + _render_default(default))
     if args.posonlyargs:
         rendered.insert(len(args.posonlyargs), "/")
@@ -101,9 +99,7 @@ def _class_members(source: str, symbol: str) -> list[str]:
                 continue
             if child.name.startswith("_") and child.name != "__init__":
                 continue
-            decorators = sorted(
-                ast.unparse(decorator) for decorator in child.decorator_list
-            )
+            decorators = sorted(ast.unparse(decorator) for decorator in child.decorator_list)
             marker = f"[{','.join(decorators)}] " if decorators else ""
             rendered.append(f"    {marker}{_render_signature(child)}")
         return sorted(rendered)
@@ -196,9 +192,7 @@ def check() -> list[str]:
         try:
             actual = path.read_text(encoding="utf-8")
         except OSError:
-            failures.append(
-                f"{path.name} is missing; run `python -m ci.api_snapshot --write`"
-            )
+            failures.append(f"{path.name} is missing; run `python -m ci.api_snapshot --write`")
             continue
         if actual != expected:
             failures.append(

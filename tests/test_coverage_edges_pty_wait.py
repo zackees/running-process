@@ -97,9 +97,7 @@ class PtyIdleWaiterCoverageTest(unittest.TestCase):
         process._proc.pty_output_bytes_total.return_value = 6
         process._proc.pty_control_churn_bytes_total.return_value = 7
         process.poll.return_value = None
-        result = _pty_idle_waiter.sample_idle_snapshot(
-            process, ProcessIdleDetection()
-        )
+        result = _pty_idle_waiter.sample_idle_snapshot(process, ProcessIdleDetection())
         self.assertTrue(result.process_alive)
         self.assertEqual(result.cpu_percent, 2.5)
         self.assertEqual(result.pty_output_bytes, 6)
@@ -128,9 +126,7 @@ class PtyIdleWaiterCoverageTest(unittest.TestCase):
         native.wait.return_value = (True, "idle_timeout", 1.5, 0)
         detector = IdleDetection(timing=IdleTiming(1.0, 0.1, 0.01))
         with patch.object(_pty_idle_waiter, "NativeIdleDetector", return_value=native):
-            result = _pty_idle_waiter.wait_for_idle_native(
-                process, detector, timeout=2.0
-            )
+            result = _pty_idle_waiter.wait_for_idle_native(process, detector, timeout=2.0)
         self.assertTrue(result.idle_detected)
         self.assertEqual(result.returncode, 0)
         process._native_exit_watcher.join(timeout=1.0)
@@ -349,9 +345,10 @@ class InteractiveProcessCoverageTest(unittest.TestCase):
         isolated._finalized = False
         isolated._proc.poll.side_effect = None
         isolated._proc.poll.return_value = None
-        with patch.object(_interactive.sys, "platform", "linux"), patch.object(
-            _interactive.os, "killpg", create=True
-        ) as killpg:
+        with (
+            patch.object(_interactive.sys, "platform", "linux"),
+            patch.object(_interactive.os, "killpg", create=True) as killpg,
+        ):
             isolated.send_interrupt()
         killpg.assert_called_once()
         self.assertTrue(isolated.interrupted_by_caller)

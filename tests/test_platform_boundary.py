@@ -28,9 +28,7 @@ def test_every_ledger_group_has_contiguous_ordinals() -> None:
     for row in rows:
         groups.setdefault((row.path, row.kind, row.normalized), []).append(row.ordinal)
 
-    assert all(
-        sorted(ordinals) == list(range(len(ordinals))) for ordinals in groups.values()
-    )
+    assert all(sorted(ordinals) == list(range(len(ordinals))) for ordinals in groups.values())
 
 
 def test_artifact_zones_accept_their_own_artifacts() -> None:
@@ -65,9 +63,9 @@ def test_a_zone_is_a_contract_not_a_blanket_exemption() -> None:
     for expected, snippet in offences.items():
         failures = platform_boundary.zone_text_violations(zone, "fixture.rs", snippet)
         assert failures, f"zone accepted {expected!r}, which it does not permit"
-        assert any(
-            expected in failure for failure in failures
-        ), f"zone rejected {expected!r} but said something else: {failures}"
+        assert any(expected in failure for failure in failures), (
+            f"zone rejected {expected!r} but said something else: {failures}"
+        )
 
 
 def test_a_zone_accepts_what_its_artifact_is_for() -> None:
@@ -121,12 +119,10 @@ def test_each_zone_rejects_its_neighbours_mechanics() -> None:
         ("interposer-windows", '#[cfg(target_env = "gnu")] fn p() {}', "target_env"),
     ]
     for zone_name, snippet, expected in cases:
-        failures = platform_boundary.zone_text_violations(
-            zones[zone_name], "fixture.rs", snippet
+        failures = platform_boundary.zone_text_violations(zones[zone_name], "fixture.rs", snippet)
+        assert any(expected in failure for failure in failures), (
+            f"{zone_name} accepted {expected!r}, which belongs to another host"
         )
-        assert any(
-            expected in failure for failure in failures
-        ), f"{zone_name} accepted {expected!r}, which belongs to another host"
 
 
 def test_every_zone_is_registered_on_both_sides() -> None:
@@ -150,15 +146,13 @@ def test_a_zone_resting_on_an_unpublished_crate_checks_that_it_is() -> None:
     """
     assert not platform_boundary.zone_premise_violations()
 
-    resting = [
-        zone for zone in platform_boundary.ARTIFACT_ZONES if zone.requires_unpublished
-    ]
+    resting = [zone for zone in platform_boundary.ARTIFACT_ZONES if zone.requires_unpublished]
     assert resting, "no zone claims this premise; the check would be vacuous"
     for zone in resting:
         manifest = platform_boundary.ROOT / zone.prefix / "Cargo.toml"
-        assert platform_boundary.PUBLISH_FALSE.search(
-            manifest.read_text(encoding="utf-8")
-        ), f"{zone.name} claims to be unpublished but its manifest does not say so"
+        assert platform_boundary.PUBLISH_FALSE.search(manifest.read_text(encoding="utf-8")), (
+            f"{zone.name} claims to be unpublished but its manifest does not say so"
+        )
 
 
 def test_a_zone_may_be_narrower_than_a_crate() -> None:
@@ -170,9 +164,7 @@ def test_a_zone_may_be_narrower_than_a_crate() -> None:
     and may allocate freely. Exempting the whole crate to reach the handler
     would take the ordinary code with it.
     """
-    narrow = [
-        zone for zone in platform_boundary.ARTIFACT_ZONES if zone.prefix.count("/") > 1
-    ]
+    narrow = [zone for zone in platform_boundary.ARTIFACT_ZONES if zone.prefix.count("/") > 1]
     assert narrow, "no narrower-than-crate zone; this check would be vacuous"
 
     covered = platform_boundary.ZONE_PREFIXES
@@ -201,9 +193,9 @@ def test_a_host_specific_file_needs_no_host_cfg() -> None:
     zones = {zone.name: zone for zone in platform_boundary.ARTIFACT_ZONES}
     for name in ("probe-capture-linux", "probe-capture-macos", "probe-capture-windows"):
         zone = zones[name]
-        assert (
-            "target_os" not in zone.host_keys
-        ), f"{name} permits target_os, but the module tree already selected it"
+        assert "target_os" not in zone.host_keys, (
+            f"{name} permits target_os, but the module tree already selected it"
+        )
         failures = platform_boundary.zone_text_violations(
             zone, "fixture.rs", '#[cfg(target_os = "linux")] fn probe() {}'
         )
@@ -236,10 +228,7 @@ def test_the_sidecar_zone_does_not_replace_the_sidecar_rule() -> None:
     no hooking surface. That is a different claim, enforced by a different
     test, and this asserts that test still exists rather than assuming it.
     """
-    guard = (
-        platform_boundary.ROOT
-        / "crates/running-process/tests/core/probe_facade_surface.rs"
-    )
+    guard = platform_boundary.ROOT / "crates/running-process/tests/core/probe_facade_surface.rs"
     assert guard.is_file(), (
         "the sidecar zone's reasoning cites this test; without it the zone "
         "would be the only thing said about injection, and it is the wrong "
@@ -437,14 +426,11 @@ def test_host_test_is_rejected_when_an_occurrence_is_outside_test_code() -> None
 
 def test_host_test_is_accepted_when_every_occurrence_is_in_a_test_module() -> None:
     source = (
-        "fn production() {}\n\n"
-        "#[cfg(test)]\nmod tests {\n    #[cfg(unix)]\n    fn checks() {}\n}\n"
+        "fn production() {}\n\n#[cfg(test)]\nmod tests {\n    #[cfg(unix)]\n    fn checks() {}\n}\n"
     )
     key = ("crates/running-process/src/somewhere.rs", "attr_cfg", "unix")
 
-    assert not platform_boundary.host_test_violations(
-        {key: ("host-test", "why")}, {key[0]: source}
-    )
+    assert not platform_boundary.host_test_violations({key: ("host-test", "why")}, {key[0]: source})
 
 
 def test_a_whole_test_file_needs_no_test_module() -> None:
@@ -516,13 +502,9 @@ def test_a_new_native_dependency_in_a_manifest_is_rejected() -> None:
 
     observed = platform_boundary.manifest_occurrences()
     seeded = observed.copy()
-    seeded[
-        ("crates/running-process/Cargo.toml", "native_dependency", "seeded-dep")
-    ] += 1
+    seeded[("crates/running-process/Cargo.toml", "native_dependency", "seeded-dep")] += 1
 
-    with mock.patch.object(
-        platform_boundary, "manifest_occurrences", return_value=seeded
-    ):
+    with mock.patch.object(platform_boundary, "manifest_occurrences", return_value=seeded):
         problems = platform_boundary.manifest_dependency_violations()
 
     assert any(
@@ -539,9 +521,7 @@ def test_a_dropped_manifest_occurrence_must_be_removed_from_the_ledger() -> None
     seeded = observed.copy()
     seeded[key] -= 1
 
-    with mock.patch.object(
-        platform_boundary, "manifest_occurrences", return_value=seeded
-    ):
+    with mock.patch.object(platform_boundary, "manifest_occurrences", return_value=seeded):
         problems = platform_boundary.manifest_dependency_violations()
 
     assert any("stale manifest boundary occurrence" in problem for problem in problems)

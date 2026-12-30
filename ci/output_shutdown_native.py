@@ -54,9 +54,7 @@ def main() -> int:
     print(f"Native shutdown proof: {sys.platform} {platform.machine()}", flush=True)
     failed = False
     for package, names in required_tests(sys.platform).items():
-        feature = (
-            "kernel-substrate" if package == "running-process" else "async-process"
-        )
+        feature = "kernel-substrate" if package == "running-process" else "async-process"
         command = cargo_command(
             "nextest",
             "run",

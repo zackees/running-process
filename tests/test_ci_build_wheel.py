@@ -71,14 +71,10 @@ class BuildTrampolineTest(unittest.TestCase):
                     return_value=completed,
                 ) as run,
             ):
-                self.assertEqual(
-                    build_wheel.build_trampoline("dev", env=original_env), 0
-                )
+                self.assertEqual(build_wheel.build_trampoline("dev", env=original_env), 0)
 
             child_env = run.call_args.kwargs["env"]
-            self.assertEqual(
-                child_env["CARGO_TARGET_DIR"], str(root / "target" / "trampoline")
-            )
+            self.assertEqual(child_env["CARGO_TARGET_DIR"], str(root / "target" / "trampoline"))
             self.assertEqual(original_env["CARGO_TARGET_DIR"], "shared-target")
 
 
@@ -97,9 +93,7 @@ class PreserveDevPdbTest(unittest.TestCase):
             ):
                 preserved = build_wheel.preserve_dev_pdb(target_dir)
 
-            self.assertEqual(
-                preserved, root / "target" / "probe-symbols" / triple / "_native.pdb"
-            )
+            self.assertEqual(preserved, root / "target" / "probe-symbols" / triple / "_native.pdb")
             self.assertEqual(preserved.read_bytes(), source.read_bytes())
 
 
@@ -115,10 +109,12 @@ class MaturinTargetDirTest(unittest.TestCase):
     def test_coverage_uses_explicit_llvm_target(self) -> None:
         with patch.object(build_wheel, "ROOT", Path("/repo")):
             self.assertEqual(
-                build_wheel.maturin_target_dir({
-                    build_wheel.COVERAGE_ENV: "1",
-                    "CARGO_LLVM_COV_TARGET_DIR": "/other/coverage",
-                }),
+                build_wheel.maturin_target_dir(
+                    {
+                        build_wheel.COVERAGE_ENV: "1",
+                        "CARGO_LLVM_COV_TARGET_DIR": "/other/coverage",
+                    }
+                ),
                 Path("/other/coverage"),
             )
 

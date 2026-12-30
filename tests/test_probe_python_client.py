@@ -48,9 +48,7 @@ class TestProbeInstall(unittest.TestCase):
 
     def test_install_does_not_block(self):
         start = time.monotonic()
-        guard = probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        )
+        guard = probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON))
         elapsed = time.monotonic() - start
         self.addCleanup(guard.close)
 
@@ -64,9 +62,7 @@ class TestProbeInstall(unittest.TestCase):
         )
 
     def test_install_succeeds_without_a_daemon(self):
-        guard = probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        )
+        guard = probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON))
         self.addCleanup(guard.close)
         self.assertIsNotNone(guard)
         self.assertIsNotNone(guard.handle)
@@ -74,34 +70,24 @@ class TestProbeInstall(unittest.TestCase):
         self.assertFalse(guard.is_armed())
 
     def test_close_is_idempotent(self):
-        guard = probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        )
+        guard = probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON))
         self.assertTrue(guard.close(), "the first close releases the guard")
         self.assertFalse(guard.close(), "a second close releases nothing")
         self.assertIsNone(guard.handle)
 
     def test_closed_guard_is_not_armed(self):
-        guard = probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        )
+        guard = probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON))
         guard.close()
         self.assertFalse(guard.is_armed())
 
     def test_context_manager_closes(self):
-        with probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        ) as guard:
+        with probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)) as guard:
             self.assertIsNotNone(guard.handle)
         self.assertIsNone(guard.handle)
 
     def test_guards_are_independent(self):
-        first = probe.install(
-            probe.ProbeConfig(app_class="a", socket_override=NO_DAEMON)
-        )
-        second = probe.install(
-            probe.ProbeConfig(app_class="b", socket_override=NO_DAEMON)
-        )
+        first = probe.install(probe.ProbeConfig(app_class="a", socket_override=NO_DAEMON))
+        second = probe.install(probe.ProbeConfig(app_class="b", socket_override=NO_DAEMON))
         self.addCleanup(second.close)
 
         self.assertNotEqual(first.handle, second.handle)
@@ -111,9 +97,7 @@ class TestProbeInstall(unittest.TestCase):
 
     def test_close_from_another_thread_releases_once(self):
         # atexit and an explicit close can race; exactly one must win.
-        guard = probe.install(
-            probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON)
-        )
+        guard = probe.install(probe.ProbeConfig(app_class="t", socket_override=NO_DAEMON))
         results = []
 
         def closer():
@@ -296,9 +280,7 @@ class TestWriteDump(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             metadata_path = self._dump(tmp)
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            payload = json.loads(
-                (Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8")
-            )
+            payload = json.loads((Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8"))
 
             self.assertEqual(payload["pid"], os.getpid())
             self.assertEqual(payload["runtime"], "python")
@@ -326,9 +308,7 @@ class TestWriteDump(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             metadata_path = self._dump(tmp)
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            payload = json.loads(
-                (Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8")
-            )
+            payload = json.loads((Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8"))
 
             frames = [f for t in payload["threads"] for f in t["native"]]
             self.assertTrue(frames, "expected some native frames")
@@ -359,9 +339,7 @@ class TestWriteDump(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             metadata_path = self._dump(tmp)
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            payload = json.loads(
-                (Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8")
-            )
+            payload = json.loads((Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8"))
 
             self.assertTrue(payload["modules"], "expected referenced modules")
             for module in payload["modules"]:
@@ -393,8 +371,6 @@ class TestWriteDump(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             metadata_path = self._dump(tmp)
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-            payload = json.loads(
-                (Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8")
-            )
+            payload = json.loads((Path(tmp) / metadata["artifacts"][0]).read_text(encoding="utf-8"))
             self.assertIn("calling process", payload["scope"])
             self.assertIn("unsymbolized", payload["native_frames"])

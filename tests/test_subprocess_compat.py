@@ -27,13 +27,9 @@ pytestmark = [live, skip_unless_github_actions]
 
 def test_run_rejects_unsupported_subprocess_kwargs() -> None:
     with pytest.raises(NotImplementedError, match="executable="):
-        RunningProcess.run(
-            [sys.executable, "-c", "print('x')"], executable=sys.executable
-        )
+        RunningProcess.run([sys.executable, "-c", "print('x')"], executable=sys.executable)
     with pytest.raises(NotImplementedError, match="stdout=None or PIPE"):
-        RunningProcess.run(
-            [sys.executable, "-c", "print('x')"], stdout=subprocess.DEVNULL
-        )
+        RunningProcess.run([sys.executable, "-c", "print('x')"], stdout=subprocess.DEVNULL)
     with pytest.raises(NotImplementedError, match="extra Popen kwargs"):
         RunningProcess.run([sys.executable, "-c", "print('x')"], start_new_session=True)
 
@@ -337,14 +333,10 @@ def test_address_space_limit_bytes_enforced_on_linux() -> None:
         [
             sys.executable,
             "-c",
-            "import ctypes, sys; "
-            "p = ctypes.CDLL(None).malloc(50_000_000); "
-            "sys.exit(0 if p else 1)",
+            "import ctypes, sys; p = ctypes.CDLL(None).malloc(50_000_000); sys.exit(0 if p else 1)",
         ],
         capture_output=True,
         timeout=10,
         address_space_limit_bytes=1 * 1024 * 1024,  # 1 MiB
     )
-    assert result.returncode != 0, (
-        "Linux RLIMIT_AS should have denied the 50 MiB allocation"
-    )
+    assert result.returncode != 0, "Linux RLIMIT_AS should have denied the 50 MiB allocation"

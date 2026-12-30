@@ -1,4 +1,5 @@
 """Tests for the daemon trampoline binary and Python daemon helpers."""
+
 from __future__ import annotations
 
 import json
@@ -59,12 +60,18 @@ class TestTrampolineBinary(unittest.TestCase):
 
     def test_trampoline_runs_command(self) -> None:
         """Trampoline reads sidecar and executes the command."""
-        exe = self._setup_trampoline("test-daemon", {
-            "command": sys.executable,
-            "args": ["-c", "print('trampoline-ok')"],
-        })
+        exe = self._setup_trampoline(
+            "test-daemon",
+            {
+                "command": sys.executable,
+                "args": ["-c", "print('trampoline-ok')"],
+            },
+        )
         result = subprocess.run(
-            [str(exe)], capture_output=True, text=True, timeout=10,
+            [str(exe)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("trampoline-ok", result.stdout)
@@ -80,13 +87,19 @@ class TestTrampolineBinary(unittest.TestCase):
         else:
             child_env["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
 
-        exe = self._setup_trampoline("test-env-daemon", {
-            "command": sys.executable,
-            "args": ["-c", "import os; print(os.environ.get('TEST_DAEMON_VAR', 'MISSING'))"],
-            "env": child_env,
-        })
+        exe = self._setup_trampoline(
+            "test-env-daemon",
+            {
+                "command": sys.executable,
+                "args": ["-c", "import os; print(os.environ.get('TEST_DAEMON_VAR', 'MISSING'))"],
+                "env": child_env,
+            },
+        )
         result = subprocess.run(
-            [str(exe)], capture_output=True, text=True, timeout=10,
+            [str(exe)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("hello123", result.stdout)
@@ -95,13 +108,19 @@ class TestTrampolineBinary(unittest.TestCase):
         """Trampoline sets working directory from sidecar."""
         cwd_dir = self.tmpdir / "workdir"
         cwd_dir.mkdir()
-        exe = self._setup_trampoline("test-cwd-daemon", {
-            "command": sys.executable,
-            "args": ["-c", "import os; print(os.getcwd())"],
-            "cwd": str(cwd_dir),
-        })
+        exe = self._setup_trampoline(
+            "test-cwd-daemon",
+            {
+                "command": sys.executable,
+                "args": ["-c", "import os; print(os.getcwd())"],
+                "cwd": str(cwd_dir),
+            },
+        )
         result = subprocess.run(
-            [str(exe)], capture_output=True, text=True, timeout=10,
+            [str(exe)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.returncode, 0)
         # Normalize paths for comparison (resolve symlinks, case)
@@ -111,24 +130,36 @@ class TestTrampolineBinary(unittest.TestCase):
 
     def test_trampoline_inherits_env_when_no_sidecar_env(self) -> None:
         """When sidecar has no env key, trampoline inherits parent env."""
-        exe = self._setup_trampoline("test-inherit-daemon", {
-            "command": sys.executable,
-            "args": ["-c", "import os; print(os.environ.get('PATH', 'NO_PATH'))"],
-        })
+        exe = self._setup_trampoline(
+            "test-inherit-daemon",
+            {
+                "command": sys.executable,
+                "args": ["-c", "import os; print(os.environ.get('PATH', 'NO_PATH'))"],
+            },
+        )
         result = subprocess.run(
-            [str(exe)], capture_output=True, text=True, timeout=10,
+            [str(exe)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.returncode, 0)
         self.assertNotIn("NO_PATH", result.stdout)
 
     def test_trampoline_propagates_exit_code(self) -> None:
         """Trampoline exits with child's exit code."""
-        exe = self._setup_trampoline("test-exit-daemon", {
-            "command": sys.executable,
-            "args": ["-c", "import sys; sys.exit(42)"],
-        })
+        exe = self._setup_trampoline(
+            "test-exit-daemon",
+            {
+                "command": sys.executable,
+                "args": ["-c", "import sys; sys.exit(42)"],
+            },
+        )
         result = subprocess.run(
-            [str(exe)], capture_output=True, text=True, timeout=10,
+            [str(exe)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.returncode, 42)
 
@@ -139,7 +170,10 @@ class TestTrampolineBinary(unittest.TestCase):
         shutil.copy2(self.trampoline, dest)
         # Do NOT write a sidecar
         result = subprocess.run(
-            [str(dest)], capture_output=True, text=True, timeout=10,
+            [str(dest)],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("daemon-trampoline:", result.stderr)

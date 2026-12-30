@@ -180,7 +180,8 @@ def _dashboard_payload() -> dict:
     }
 
 
-_HTML_TEMPLATE = r"""<!DOCTYPE html>
+_HTML_TEMPLATE = (
+    r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -436,7 +437,9 @@ _HTML_TEMPLATE = r"""<!DOCTYPE html>
 </div>
 
 <script>
-const REFRESH_MS = """ + str(_REFRESH_INTERVAL_MS) + r""";
+const REFRESH_MS = """
+    + str(_REFRESH_INTERVAL_MS)
+    + r""";
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -541,6 +544,7 @@ setInterval(refresh, REFRESH_MS);
 </script>
 </body>
 </html>"""
+)
 
 
 class _DashboardHandler(BaseHTTPRequestHandler):

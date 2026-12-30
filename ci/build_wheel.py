@@ -93,9 +93,7 @@ def build_command(mode: BuildMode) -> list[str]:
 
 
 def built_wheels() -> list[Path]:
-    return sorted(
-        DIST.glob("running_process-*.whl"), key=lambda path: path.stat().st_mtime
-    )
+    return sorted(DIST.glob("running_process-*.whl"), key=lambda path: path.stat().st_mtime)
 
 
 def latest_wheel() -> Path:
@@ -137,9 +135,7 @@ def verify_trampoline_in_wheel(wheel: Path) -> str:
     entry = f"running_process/assets/daemon-trampoline{suffix}"
     with zipfile.ZipFile(wheel) as archive:
         if entry not in archive.namelist():
-            raise RuntimeError(
-                f"wheel {wheel.name} is missing bundled trampoline entry {entry}"
-            )
+            raise RuntimeError(f"wheel {wheel.name} is missing bundled trampoline entry {entry}")
     return entry
 
 
@@ -282,11 +278,7 @@ def run_build(mode: BuildMode) -> int:
         return 0
 
     wheel = latest_wheel()
-    action = (
-        "reinstalling existing dev wheel"
-        if wheel.name in before
-        else "installing dev wheel"
-    )
+    action = "reinstalling existing dev wheel" if wheel.name in before else "installing dev wheel"
     print(f"{action}: {wheel.name}", file=sys.stderr, flush=True)
     return install_wheel(wheel, env=env)
 

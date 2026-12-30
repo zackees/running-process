@@ -11,9 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class IndependentSpawnReleaseTests(unittest.TestCase):
     def test_workflow_publishes_protocol_before_platform(self):
-        workflow = (ROOT / ".github/workflows/auto-release.yml").read_text(
-            encoding="utf-8"
-        )
+        workflow = (ROOT / ".github/workflows/auto-release.yml").read_text(encoding="utf-8")
         preflight = re.search(r"rust_crates = \((.*?)\n\s*\)", workflow, re.S)
         publish = re.search(r"PUBLISH_ORDER=\((.*?)\n\s*\)", workflow, re.S)
         self.assertIsNotNone(preflight)
@@ -35,12 +33,8 @@ class IndependentSpawnReleaseTests(unittest.TestCase):
 
     def test_version_gate_tracks_platform_protocol_pin(self):
         manifest = "crates/running-process-platform-internal/Cargo.toml"
-        matches = [
-            pattern for path, pattern in version_check.SOURCES if path == manifest
-        ]
-        self.assertTrue(
-            matches, "platform's optional protocol dependency must stay lockstep"
-        )
+        matches = [pattern for path, pattern in version_check.SOURCES if path == manifest]
+        self.assertTrue(matches, "platform's optional protocol dependency must stay lockstep")
         for pattern in matches:
             value = version_check._extract_version(ROOT / manifest, pattern)
             workspace = version_check._extract_version(

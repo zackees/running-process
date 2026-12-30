@@ -93,9 +93,7 @@ def wheel_native_entries(wheel: Path) -> dict[str, object]:
             raise RuntimeError(f"expected {pdb_entry} next to {pyd_entry} in {wheel}")
         manifest_entry = pyd_entry.removesuffix(".pyd") + ".tiny-pdb.json"
         if manifest_entry not in zf.namelist():
-            raise RuntimeError(
-                f"expected {manifest_entry} next to {pyd_entry} in {wheel}"
-            )
+            raise RuntimeError(f"expected {manifest_entry} next to {pyd_entry} in {wheel}")
         pyd_bytes = zf.read(pyd_entry)
         pdb_bytes = zf.read(pdb_entry)
         manifest = json.loads(zf.read(manifest_entry))
@@ -161,9 +159,7 @@ def verify_release_artifact(
     manifest_symbols = [item["name"] for item in manifest.get("symbols", [])]
     expected_symbols = [spec.name for spec in TINY_PDB_SYMBOLS]
     if manifest_symbols != expected_symbols:
-        raise RuntimeError(
-            "tiny PDB manifest does not match the allowlist order/content"
-        )
+        raise RuntimeError("tiny PDB manifest does not match the allowlist order/content")
 
     pdbutil = _resolve_llvm_pdbutil(llvm_pdbutil)
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -183,9 +179,7 @@ def verify_release_artifact(
         if summary.get(key) != expected
     ]
     if summary_errors:
-        raise RuntimeError(
-            "invalid tiny PDB summary:\n- " + "\n- ".join(summary_errors)
-        )
+        raise RuntimeError("invalid tiny PDB summary:\n- " + "\n- ".join(summary_errors))
 
     public_symbol_names = parse_public_symbol_names(publics_text)
     if sorted(public_symbol_names) != sorted(expected_symbols):
@@ -196,14 +190,11 @@ def verify_release_artifact(
 
     text_lower = publics_text.lower()
     disallowed_hits = [
-        pattern
-        for pattern in DISALLOWED_PUBLIC_SYMBOL_PATTERNS
-        if pattern.lower() in text_lower
+        pattern for pattern in DISALLOWED_PUBLIC_SYMBOL_PATTERNS if pattern.lower() in text_lower
     ]
     if disallowed_hits:
         raise RuntimeError(
-            "disallowed symbol families leaked into tiny PDB: "
-            + ", ".join(disallowed_hits)
+            "disallowed symbol families leaked into tiny PDB: " + ", ".join(disallowed_hits)
         )
 
     return {

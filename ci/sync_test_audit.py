@@ -89,9 +89,7 @@ def _decorators(node: ast.ClassDef | ast.FunctionDef) -> str:
     return " ".join(ast.unparse(decorator) for decorator in node.decorator_list)
 
 
-def _collect(
-    scope: ast.AST, *, inherited_skip: bool, names: set[str], skipped: set[str]
-) -> None:
+def _collect(scope: ast.AST, *, inherited_skip: bool, names: set[str], skipped: set[str]) -> None:
     """Walk one scope, carrying a class-level skip down to its methods.
 
     A `@unittest.skipUnless(...)` on the *class* silences every test inside it,
@@ -133,11 +131,7 @@ def render() -> str:
 
 def _baselined() -> set[str]:
     text = BASELINE.read_text(encoding="utf-8")
-    return {
-        line.strip()
-        for line in text.splitlines()
-        if line.strip() and not line.startswith("#")
-    }
+    return {line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")}
 
 
 def check() -> list[str]:

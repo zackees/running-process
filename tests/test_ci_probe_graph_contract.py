@@ -30,9 +30,11 @@ def test_rejects_incomplete_or_unsafe_graph(output: str) -> None:
 def test_target_is_forwarded_and_command_failure_is_not_hidden(monkeypatch) -> None:
     calls = []
     monkeypatch.setattr(graph, "cargo_command", lambda *args: ["soldr", "cargo", *args])
+
     def run(command, **_kwargs):
         calls.append(command)
         return subprocess.CompletedProcess(command, 1, "", "failed graph")
+
     monkeypatch.setattr(graph.subprocess, "run", run)
     with pytest.raises(RuntimeError, match="failed graph"):
         graph.check("aarch64-unknown-linux-musl")

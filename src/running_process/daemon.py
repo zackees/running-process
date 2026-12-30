@@ -1,4 +1,5 @@
 """Daemon spawning: directory layout, trampoline linking, sidecar JSON, and spawn_daemon API."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -353,12 +354,14 @@ def _platform_default_path() -> str:
     """Return a minimal platform-appropriate default PATH."""
     if sys.platform == "win32":
         sys_root = os.environ.get("SystemRoot", r"C:\Windows")
-        return ";".join([
-            os.path.join(sys_root, "system32"),
-            sys_root,
-            os.path.join(sys_root, "System32", "Wbem"),
-            os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0"),
-        ])
+        return ";".join(
+            [
+                os.path.join(sys_root, "system32"),
+                sys_root,
+                os.path.join(sys_root, "System32", "Wbem"),
+                os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0"),
+            ]
+        )
     return "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 

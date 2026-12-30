@@ -113,9 +113,7 @@ class TestGateFailures(unittest.TestCase):
                 columns={column: "n/a:" for column in parity_manifest.COLUMNS},
             )
         ]
-        self.assertTrue(
-            any("without a rationale" in failure for failure in _run_gate(rows))
-        )
+        self.assertTrue(any("without a rationale" in failure for failure in _run_gate(rows)))
 
     def test_uncovered_public_member_fails(self) -> None:
         # An empty manifest means every discovered member is undocumented.
@@ -132,9 +130,7 @@ class TestGateFailures(unittest.TestCase):
                 issue="875",
             )
         ]
-        self.assertTrue(
-            any("no longer\nexists" in f or "no longer" in f for f in _run_gate(rows))
-        )
+        self.assertTrue(any("no longer\nexists" in f or "no longer" in f for f in _run_gate(rows)))
 
     def test_planned_row_without_an_issue_fails(self) -> None:
         rows = [

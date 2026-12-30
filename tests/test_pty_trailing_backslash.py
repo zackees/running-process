@@ -5,6 +5,7 @@ backslash character appended.  This can happen when ConPTY wraps text
 at the column boundary or when input payload translation introduces
 spurious bytes.
 """
+
 from __future__ import annotations
 
 import os
@@ -45,7 +46,6 @@ def _read_until_contains(process: object, needle: str, timeout: float = 10) -> s
         if needle in "".join(chunks):
             return "".join(chunks)
     raise AssertionError(f"Did not observe {needle!r} in PTY output: {''.join(chunks)!r}")
-
 
 
 def _strip_ansi(text: str) -> str:

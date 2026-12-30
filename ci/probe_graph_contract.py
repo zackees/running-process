@@ -26,14 +26,25 @@ def validate(output: str) -> str:
 
 def check(target: str | None = "all") -> str:
     command = cargo_command(
-        "tree", "-p", "running-process", "--features", "probe",
-        "--no-default-features", "--edges", "normal", "-f", "{p} :: {f}",
+        "tree",
+        "-p",
+        "running-process",
+        "--features",
+        "probe",
+        "--no-default-features",
+        "--edges",
+        "normal",
+        "-f",
+        "{p} :: {f}",
     )
     if target:
         command.extend(["--target", target])
     result = subprocess.run(
-        command, cwd=Path(__file__).resolve().parent.parent,
-        capture_output=True, text=True, check=False,
+        command,
+        cwd=Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if result.returncode != 0:
         raise RuntimeError("probe dependency fixture failed: " + result.stderr[-2048:])

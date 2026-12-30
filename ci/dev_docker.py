@@ -95,14 +95,24 @@ def docker_run(argv: list[str], *, interactive: bool = False) -> int:
     """Run a command inside the dev container with all volumes attached."""
     root = repo_root()
     cmd = [
-        "docker", "run", "--rm", "--init",
-        "-v", f"{root}:/work",
-        "-v", f"{VOL_TARGET}:/work/target",
-        "-v", f"{VOL_CARGO}:/usr/local/cargo",
-        "-v", f"{VOL_RUSTUP}:/usr/local/rustup",
-        "-v", f"{VOL_UV}:/uv",
-        "-v", f"{VOL_SOLDR}:/root/.soldr",
-        "-w", "/work",
+        "docker",
+        "run",
+        "--rm",
+        "--init",
+        "-v",
+        f"{root}:/work",
+        "-v",
+        f"{VOL_TARGET}:/work/target",
+        "-v",
+        f"{VOL_CARGO}:/usr/local/cargo",
+        "-v",
+        f"{VOL_RUSTUP}:/usr/local/rustup",
+        "-v",
+        f"{VOL_UV}:/uv",
+        "-v",
+        f"{VOL_SOLDR}:/root/.soldr",
+        "-w",
+        "/work",
     ]
     # -it breaks Git-Bash on Windows (mintty fools isatty); opt in via env
     # var or via the explicit `shell` subcommand which always wants a TTY.
@@ -154,11 +164,7 @@ def cmd_wheel(args: list[str]) -> int:
     if ensure_image_built() != 0:
         return 1
     forwarded = " ".join(shlex.quote(a) for a in args)
-    cmd = (
-        "uv sync --refresh --no-editable"
-        " && uv run --no-editable -- python build.py "
-        + forwarded
-    )
+    cmd = "uv sync --refresh --no-editable && uv run --no-editable -- python build.py " + forwarded
     return docker_run(["bash", "-lc", cmd])
 
 
@@ -172,8 +178,7 @@ def cmd_shell(args: list[str]) -> int:
 def cmd_passthrough(args: list[str]) -> int:
     """Run an arbitrary command inside the container (everything after --)."""
     if not args:
-        print("error: -- requires a command, e.g. `dev_docker.py -- env`",
-              file=sys.stderr)
+        print("error: -- requires a command, e.g. `dev_docker.py -- env`", file=sys.stderr)
         return 2
     if ensure_image_built() != 0:
         return 1

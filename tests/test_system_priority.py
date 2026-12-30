@@ -270,9 +270,7 @@ def test_manager_dump_active_reports_empty_state() -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         RunningProcessManagerSingleton.dump_active()
-    assert any(
-        "NO ACTIVE SUBPROCESSES DETECTED" in str(item.message) for item in caught
-    )
+    assert any("NO ACTIVE SUBPROCESSES DETECTED" in str(item.message) for item in caught)
 
 
 def test_allows_child_ctrl_c_false_child_does_not_see_sigint() -> None:

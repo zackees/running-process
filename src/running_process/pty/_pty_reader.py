@@ -116,9 +116,7 @@ def snapshot_output_history(process: PseudoTerminalProcess) -> tuple[str, int]:
     )
 
 
-def snapshot_output_since(
-    process: PseudoTerminalProcess, start: int
-) -> tuple[str, int]:
+def snapshot_output_since(process: PseudoTerminalProcess, start: int) -> tuple[str, int]:
     if not process.capture:
         raise NotImplementedError("PTY output capture is disabled")
     pump_native_output(process, timeout=0.0, consume_all=True)

@@ -370,15 +370,11 @@ def check(strict: bool = False) -> tuple[list[str], list[str]]:
                 # A planned row is allowed to have empty columns -- that is what
                 # planned means. An implemented row is not.
                 if row.status == "implemented":
-                    failures.append(
-                        f"{row.identifier}: implemented row is missing {column}"
-                    )
+                    failures.append(f"{row.identifier}: implemented row is missing {column}")
                 continue
             if value.startswith(NA_PREFIX):
                 if not value[len(NA_PREFIX) :].strip():
-                    failures.append(
-                        f"{row.identifier}: {column} is marked n/a without a rationale"
-                    )
+                    failures.append(f"{row.identifier}: {column} is marked n/a without a rationale")
                 continue
             known = rust_tests if column.startswith("rust_") else python_tests
             if value not in known:
@@ -429,9 +425,7 @@ def render_table(manifest: Manifest) -> str:
         if not rows:
             continue
         lines.extend(["", f"### {surface.title}", ""])
-        lines.append(
-            "| Member | Status | Rust sync | Rust async | Python sync | Python async |"
-        )
+        lines.append("| Member | Status | Rust sync | Rust async | Python sync | Python async |")
         lines.append("| --- | --- | --- | --- | --- | --- |")
         for row in sorted(rows, key=lambda item: item.member):
             cells = [f"`{row.member}`", row.status]

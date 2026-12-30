@@ -23,11 +23,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     # ── dashboard ──────────────────────────────────────────────────────
     dash = sub.add_parser("dashboard", help="Launch the web dashboard")
     dash.add_argument(
-        "--port", type=int, default=8787,
+        "--port",
+        type=int,
+        default=8787,
         help="HTTP server port (default: 8787)",
     )
     dash.add_argument(
-        "--no-browser", action="store_true",
+        "--no-browser",
+        action="store_true",
         help="Don't auto-open the browser",
     )
 

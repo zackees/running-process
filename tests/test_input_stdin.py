@@ -94,9 +94,7 @@ def test_run_with_bytes_input_capture_output() -> None:
 
 
 def test_run_input_and_stdin_conflict_raises() -> None:
-    with pytest.raises(
-        ValueError, match="stdin and input arguments may not both be used"
-    ):
+    with pytest.raises(ValueError, match="stdin and input arguments may not both be used"):
         RunningProcess.run(
             [sys.executable, "-c", "print('nope')"],
             input="hello",
@@ -162,7 +160,7 @@ def test_exec_script_runs_uv_shebang_with_lf() -> None:
     with tempfile.TemporaryDirectory() as temp_dir:
         script_path = Path(temp_dir) / "uv_script.py"
         script_path.write_text(
-            "#!/usr/bin/env -S uv run --script\n" "print('uv shebang works')\n",
+            "#!/usr/bin/env -S uv run --script\nprint('uv shebang works')\n",
             encoding="utf-8",
         )
 
@@ -175,8 +173,7 @@ def test_exec_script_runs_uv_shebang_with_crlf() -> None:
     with tempfile.TemporaryDirectory() as temp_dir:
         script_path = Path(temp_dir) / "uv_script_crlf.py"
         script_path.write_bytes(
-            b"#!/usr/bin/env -S uv run --script\r\n"
-            b"print('uv shebang crlf works')\r\n"
+            b"#!/usr/bin/env -S uv run --script\r\nprint('uv shebang crlf works')\r\n"
         )
 
         result = RunningProcess.exec_script(script_path)

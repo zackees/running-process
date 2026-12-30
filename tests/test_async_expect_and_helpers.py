@@ -44,9 +44,7 @@ from running_process.running_process import RunningProcess
 
 GREETER = "print('hello-parity')"
 SLEEPER = "import time; time.sleep(60)"
-LIVE_GREETER = (
-    "import sys, time; print('hello-parity'); sys.stdout.flush(); time.sleep(30)"
-)
+LIVE_GREETER = "import sys, time; print('hello-parity'); sys.stdout.flush(); time.sleep(30)"
 
 
 def _emitting(process: AsyncRunningProcess) -> asyncio.Task:
@@ -67,9 +65,7 @@ class TestAsyncExpect(unittest.IsolatedAsyncioTestCase):
     async def test_expect_matches_a_regex_and_reports_groups(self) -> None:
         process = AsyncRunningProcess(sys.executable, ["-c", "print('code=42')"])
         await process.start()
-        expect = asyncio.create_task(
-            process.expect(re.compile(r"code=(\d+)"), timeout=30)
-        )
+        expect = asyncio.create_task(process.expect(re.compile(r"code=(\d+)"), timeout=30))
         capture = _emitting(process)
         match = await expect
         await capture
@@ -153,9 +149,7 @@ class TestAsyncIdle(unittest.IsolatedAsyncioTestCase):
 
     async def test_wait_for_idle_reports_false_when_the_timeout_wins(self) -> None:
         emitter = (
-            "import time,sys\n"
-            "while True:\n"
-            "    print('tick'); sys.stdout.flush(); time.sleep(0.02)"
+            "import time,sys\nwhile True:\n    print('tick'); sys.stdout.flush(); time.sleep(0.02)"
         )
         process = AsyncRunningProcess(sys.executable, ["-c", emitter])
         await process.start()
@@ -204,14 +198,11 @@ class TestModuleHelperParity(unittest.IsolatedAsyncioTestCase):
 
     async def test_subprocess_run_check_raises_the_same_error_type(self) -> None:
         with self.assertRaises(CalledProcessError):
-            await subprocess_run(
-                [sys.executable, "-c", "import sys; sys.exit(7)"], check=True
-            )
+            await subprocess_run([sys.executable, "-c", "import sys; sys.exit(7)"], check=True)
 
     async def test_subprocess_run_rejects_an_empty_command(self) -> None:
         with self.assertRaises(ValueError):
             await subprocess_run([])
-
 
     async def test_launch_detached_matches_the_sync_helper_validation(self) -> None:
         """Only the validation contract is exercised without a daemon.

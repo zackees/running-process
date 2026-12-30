@@ -13,9 +13,7 @@ from ci.wheel_abi_guard import (
 )
 
 
-def write_wheel(
-    path: Path, *, extension: str, tag: str = "cp310-abi3-win_amd64"
-) -> None:
+def write_wheel(path: Path, *, extension: str, tag: str = "cp310-abi3-win_amd64") -> None:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(extension, b"native-extension")
         archive.writestr(
@@ -73,8 +71,7 @@ class TestWheelAbiGuard(unittest.TestCase):
 
     def test_release_coverage_requires_every_platform(self) -> None:
         wheels = [
-            Path(f"running_process-1.0.0-cp310-abi3-{tag}.whl")
-            for tag in RELEASE_PLATFORM_TAGS
+            Path(f"running_process-1.0.0-cp310-abi3-{tag}.whl") for tag in RELEASE_PLATFORM_TAGS
         ]
 
         validate_release_coverage(wheels)

@@ -467,8 +467,7 @@ def _run_native_debugger_dump(*, pid: int | None, log_path: Path) -> bool:
                 rendered_command = command
         except subprocess.TimeoutExpired:
             attempts.append(
-                f"$ {' '.join(command)}\n"
-                "native debugger timed out while collecting diagnostics\n"
+                f"$ {' '.join(command)}\nnative debugger timed out while collecting diagnostics\n"
             )
             continue
         stdout = _demangle_native_debugger_text(result.stdout or "")
@@ -577,9 +576,7 @@ def _wait_for_child_with_activity_timeout(
 ) -> tuple[int | None, bool]:
     last_output_at = time.monotonic()
     wall_clock_deadline = (
-        last_output_at + max(0.0, wall_clock_timeout)
-        if wall_clock_timeout is not None
-        else None
+        last_output_at + max(0.0, wall_clock_timeout) if wall_clock_timeout is not None else None
     )
     activity_lock = threading.Lock()
     diagnostics = _attach_child_output_diagnostics(child)

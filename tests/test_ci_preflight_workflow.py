@@ -58,21 +58,24 @@ class TestPreflightWorkflowContract(unittest.TestCase):
         )
         self.assertIn("run: soldr cargo build --workspace", build)
 
-
     def test_build_output_writer_receives_terminal_job_status(self) -> None:
         """CACHE-008: local retention must still refuse a failed build."""
-        setup = "\n".join(named_workflow_step(
-            WORKFLOW.read_text(encoding="utf-8"),
-            "Set up soldr (toolchain + build cache)",
-        ))
+        setup = "\n".join(
+            named_workflow_step(
+                WORKFLOW.read_text(encoding="utf-8"),
+                "Set up soldr (toolchain + build cache)",
+            )
+        )
         self.assertIn("job-status: ${{ job.status }}", setup)
-
 
     def test_test_domain_excludes_bulk_snapshots_without_serializing_nextest(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        setup = "\n".join(named_workflow_step(
-            workflow, "Set up soldr (toolchain + build cache)",
-        ))
+        setup = "\n".join(
+            named_workflow_step(
+                workflow,
+                "Set up soldr (toolchain + build cache)",
+            )
+        )
         self.assertIn("ci-tests: true", setup)
         self.assertIn('NEXTEST_TEST_THREADS: "num-cpus"', workflow)
 

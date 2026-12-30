@@ -94,10 +94,10 @@ def test_main_build_runs_builder_image_then_container(monkeypatch, tmp_path: Pat
     monkeypatch.setattr(
         linux_docker.subprocess,
         "run",
-        lambda cmd, cwd, check=False, capture_output=False, text=False: seen.append(
-            [str(part) for part in cmd]
-        )
-        or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None),
+        lambda cmd, cwd, check=False, capture_output=False, text=False: (
+            seen.append([str(part) for part in cmd])
+            or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None)
+        ),
     )
 
     result = linux_docker.main(
@@ -136,10 +136,10 @@ def test_main_lint_builds_lint_image_then_runs_ci_lint(monkeypatch) -> None:
     monkeypatch.setattr(
         linux_docker.subprocess,
         "run",
-        lambda cmd, cwd, check=False, capture_output=False, text=False: seen.append(
-            [str(part) for part in cmd]
-        )
-        or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None),
+        lambda cmd, cwd, check=False, capture_output=False, text=False: (
+            seen.append([str(part) for part in cmd])
+            or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None)
+        ),
     )
 
     result = linux_docker.main(["lint"])
@@ -156,8 +156,7 @@ def test_main_lint_builds_lint_image_then_runs_ci_lint(monkeypatch) -> None:
     ]
     assert seen[1][0:3] == ["docker", "run", "--rm"]
     assert any(
-        "uv run --script install && uv run --no-editable -m ci.lint" in part
-        for part in seen[1]
+        "uv run --script install && uv run --no-editable -m ci.lint" in part for part in seen[1]
     )
     assert any("running-process-linux-lint-cargo:/root/.cargo" == part for part in seen[1])
 
@@ -171,10 +170,10 @@ def test_main_pytest_uses_existing_wheel_and_runtime_args(monkeypatch, tmp_path:
     monkeypatch.setattr(
         linux_docker.subprocess,
         "run",
-        lambda cmd, cwd, check=False, capture_output=False, text=False: seen.append(
-            [str(part) for part in cmd]
-        )
-        or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None),
+        lambda cmd, cwd, check=False, capture_output=False, text=False: (
+            seen.append([str(part) for part in cmd])
+            or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None)
+        ),
     )
 
     result = linux_docker.main(
@@ -201,8 +200,7 @@ def test_main_pytest_uses_existing_wheel_and_runtime_args(monkeypatch, tmp_path:
     assert any("cp /dist-dev/running_process-*.whl /tmp/dist/" in part for part in seen[1])
     assert any(
         "export RUNNING_PROCESS_TEST_TIMEOUT_SECONDS=40" in part
-        and
-        (
+        and (
             "python -m running_process.cli -- python -m pytest "
             "tests/test_pty_support.py -k chain_next_expect -ra"
         )
@@ -229,10 +227,10 @@ def test_main_debug_builds_tools_image_then_runs_override_command(monkeypatch) -
     monkeypatch.setattr(
         linux_docker.subprocess,
         "run",
-        lambda cmd, cwd, check=False, capture_output=False, text=False: seen.append(
-            [str(part) for part in cmd]
-        )
-        or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None),
+        lambda cmd, cwd, check=False, capture_output=False, text=False: (
+            seen.append([str(part) for part in cmd])
+            or subprocess.CompletedProcess(cmd, 0, stdout="28.5.1" if capture_output else None)
+        ),
     )
 
     result = linux_docker.main(

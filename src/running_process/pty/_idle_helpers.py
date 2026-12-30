@@ -45,9 +45,7 @@ def _compile_idle_detector(
             return IdleTiming(), idle_detector, None
         # _callable_arity either returns 1/2 or raises the same typed error.
         return IdleTiming(), None, idle_detector
-    raise TypeError(
-        "idle_detector must be None, an IdleDetection instance, or a callable callback"
-    )
+    raise TypeError("idle_detector must be None, an IdleDetection instance, or a callable callback")
 
 
 def _callable_arity(callback: Callable[..., Any]) -> int:
@@ -55,7 +53,8 @@ def _callable_arity(callback: Callable[..., Any]) -> int:
     required_positional = [
         parameter
         for parameter in signature.parameters.values()
-        if parameter.kind in (
+        if parameter.kind
+        in (
             inspect.Parameter.POSITIONAL_ONLY,
             inspect.Parameter.POSITIONAL_OR_KEYWORD,
         )
@@ -80,7 +79,8 @@ def _wait_callback_arity(callback: Callable[..., object]) -> int:
     required_positional = [
         parameter
         for parameter in signature.parameters.values()
-        if parameter.kind in (
+        if parameter.kind
+        in (
             inspect.Parameter.POSITIONAL_ONLY,
             inspect.Parameter.POSITIONAL_OR_KEYWORD,
         )
@@ -116,7 +116,8 @@ def _condition_callback_arity(callback: Callable[..., object]) -> int:
     required_positional = [
         parameter
         for parameter in signature.parameters.values()
-        if parameter.kind in (
+        if parameter.kind
+        in (
             inspect.Parameter.POSITIONAL_ONLY,
             inspect.Parameter.POSITIONAL_OR_KEYWORD,
         )
@@ -193,9 +194,7 @@ def _flush_wait_input(
         process.write(item)
 
 
-def _resolve_expect_offset(
-    condition: Expect, process: PseudoTerminalProcess
-) -> int:
+def _resolve_expect_offset(condition: Expect, process: PseudoTerminalProcess) -> int:
     if condition.after == "start":
         return 0
     if condition.after == "now":
@@ -211,9 +210,7 @@ def _input_contains_newline(data: bytes) -> bool:
     return b"\r" in data or b"\n" in data
 
 
-def _start_event_count(
-    process: PseudoTerminalProcess, start_trigger: IdleStartTrigger
-) -> int:
+def _start_event_count(process: PseudoTerminalProcess, start_trigger: IdleStartTrigger) -> int:
     process._sync_native_input_metrics()
     if start_trigger is IdleStartTrigger.INPUT_NEWLINE:
         return process._pty_newline_events_total

@@ -197,11 +197,14 @@ class RunningProcessLifecycleCoverageTest(unittest.TestCase):
             process.process_watch_cursor()
 
         process._proc = MagicMock()
-        process._proc.process_observation.side_effect = [None, {
-            "backend": "poll",
-            "observation_grade": "snapshot_inferred",
-            "fallback_reason": "fallback",
-        }]
+        process._proc.process_observation.side_effect = [
+            None,
+            {
+                "backend": "poll",
+                "observation_grade": "snapshot_inferred",
+                "fallback_reason": "fallback",
+            },
+        ]
         self.assertIsNone(process.process_observation)
         self.assertEqual(process.process_observation.backend, "poll")
         with self.assertRaises(RuntimeError):
@@ -216,8 +219,9 @@ class RunningProcessLifecycleCoverageTest(unittest.TestCase):
         self.assertEqual(process.get_command_str(), "already rendered")
 
     def test_start_timeout_signal_and_close_cover_both_backends(self) -> None:
-        with patch.object(_core.RunningProcessManagerSingleton, "register"), patch.object(
-            _core.RunningProcessManagerSingleton, "unregister"
+        with (
+            patch.object(_core.RunningProcessManagerSingleton, "register"),
+            patch.object(_core.RunningProcessManagerSingleton, "unregister"),
         ):
             pipe = bare()
             pipe.start()

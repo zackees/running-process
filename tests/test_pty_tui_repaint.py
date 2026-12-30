@@ -31,16 +31,8 @@ def _resolve_testbin() -> Path:
     candidates = [
         REPO_ROOT / "target" / "debug" / f"testbin-tui-counter{ext}",
         REPO_ROOT / "target" / "release" / f"testbin-tui-counter{ext}",
-        REPO_ROOT
-        / "target"
-        / "x86_64-pc-windows-msvc"
-        / "debug"
-        / f"testbin-tui-counter{ext}",
-        REPO_ROOT
-        / "target"
-        / "x86_64-pc-windows-msvc"
-        / "release"
-        / f"testbin-tui-counter{ext}",
+        REPO_ROOT / "target" / "x86_64-pc-windows-msvc" / "debug" / f"testbin-tui-counter{ext}",
+        REPO_ROOT / "target" / "x86_64-pc-windows-msvc" / "release" / f"testbin-tui-counter{ext}",
     ]
     for path in candidates:
         if path.exists():

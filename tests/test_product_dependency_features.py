@@ -68,9 +68,7 @@ class TestProductDependencyFeatures(unittest.TestCase):
             self.features["terminal-graphics"],
             ["dep:serde", "running-process-platform-internal/terminal-graphics"],
         )
-        self.assertEqual(
-            self.features["daemon-trampoline"], ["dep:serde", "dep:serde_json"]
-        )
+        self.assertEqual(self.features["daemon-trampoline"], ["dep:serde", "dep:serde_json"])
         self.assertIn("process-inspection", self.features["daemon"])
         self.assertIn("process-inspection", self.features["originator-scan"])
         self.assertIn("process-inspection", self.features["probe"])

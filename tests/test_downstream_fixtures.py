@@ -182,9 +182,7 @@ class TestSyncOnlyDownstream(unittest.TestCase):
             sabotaged, FIXTURE_SYNC_ONLY, "the control failed to splice anything in"
         )
         result = _run_fixture(sabotaged)
-        self.assertNotEqual(
-            result.returncode, 0, "creating an event loop must fail the fixture"
-        )
+        self.assertNotEqual(result.returncode, 0, "creating an event loop must fail the fixture")
         self.assertIn("created an event loop", result.stderr)
 
     def test_async_module_is_not_imported_by_the_legacy_surface(self) -> None:
@@ -230,15 +228,12 @@ class TestSyncWaitDoesNotHoldTheLoop(unittest.IsolatedAsyncioTestCase):
         try:
             await asyncio.sleep(0.05)
             before = ticks
-            process = RunningProcess(
-                [sys.executable, "-c", "import time; time.sleep(0.5)"]
-            )
+            process = RunningProcess([sys.executable, "-c", "import time; time.sleep(0.5)"])
             await asyncio.get_running_loop().run_in_executor(None, process.wait)
             self.assertGreater(
                 ticks,
                 before,
-                "the event loop made no progress during a sync wait, so the "
-                "wait held the GIL",
+                "the event loop made no progress during a sync wait, so the wait held the GIL",
             )
         finally:
             beat.cancel()
@@ -247,9 +242,7 @@ class TestSyncWaitDoesNotHoldTheLoop(unittest.IsolatedAsyncioTestCase):
         """Cancellation must return control to the loop that owns the task."""
         from running_process.asyncio import AsyncRunningProcess
 
-        process = AsyncRunningProcess(
-            sys.executable, ["-c", "import time; time.sleep(60)"]
-        )
+        process = AsyncRunningProcess(sys.executable, ["-c", "import time; time.sleep(60)"])
         await process.start()
         waiter = asyncio.create_task(process.wait())
         await asyncio.sleep(0.1)

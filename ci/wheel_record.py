@@ -12,14 +12,10 @@ from pathlib import Path
 def record_entry(wheel: Path) -> str:
     with zipfile.ZipFile(wheel) as zf:
         records = [
-            name
-            for name in zf.namelist()
-            if name.endswith(".dist-info/RECORD") and "/" in name
+            name for name in zf.namelist() if name.endswith(".dist-info/RECORD") and "/" in name
         ]
     if len(records) != 1:
-        raise RuntimeError(
-            f"expected exactly one wheel RECORD in {wheel}, found {records}"
-        )
+        raise RuntimeError(f"expected exactly one wheel RECORD in {wheel}, found {records}")
     return records[0]
 
 
@@ -48,9 +44,7 @@ def validate_record(wheel: Path) -> None:
         record_text = zf.read(record_name).decode("utf-8")
         for index, row in enumerate(csv.reader(io.StringIO(record_text)), start=1):
             if len(row) != 3:
-                errors.append(
-                    f"{record_name}:{index} expected 3 columns, found {len(row)}"
-                )
+                errors.append(f"{record_name}:{index} expected 3 columns, found {len(row)}")
                 continue
             name, hash_value, size = row
             if name in record_rows:
@@ -82,6 +76,4 @@ def validate_record(wheel: Path) -> None:
                 errors.append(f"{name} size mismatch: {size} != {expected_size}")
 
     if errors:
-        raise RuntimeError(
-            "wheel RECORD does not match file contents:\n- " + "\n- ".join(errors)
-        )
+        raise RuntimeError("wheel RECORD does not match file contents:\n- " + "\n- ".join(errors))

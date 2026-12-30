@@ -67,8 +67,7 @@ def test_run_analytics_tracks_last_pytest_nodeid() -> None:
 
     assert analytics.last_test_nodeid == "tests/test_pty_support.py::test_target_case"
     assert (
-        analytics.last_nonempty_line
-        == "tests/test_pty_support.py::test_target_case PASSED [ 50%]"
+        analytics.last_nonempty_line == "tests/test_pty_support.py::test_target_case PASSED [ 50%]"
     )
 
 
@@ -114,9 +113,6 @@ def test_fault_marker_avoids_false_positive_substrings() -> None:
     module = _load_run_logged_module()
 
     assert (
-        module._looks_like_fault_line(
-            "test tests::process_metrics_prime_no_panic ... ok"
-        )
-        is False
+        module._looks_like_fault_line("test tests::process_metrics_prime_no_panic ... ok") is False
     )
     assert module._looks_like_fault_line("Traceback (most recent call last):") is True

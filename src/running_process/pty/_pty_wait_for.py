@@ -80,14 +80,10 @@ def wait_for(
     history_update_count = 0
 
     if not wait_conditions:
-        code = process.wait(
-            timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit
-        )
+        code = process.wait(timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit)
         return WaitForResult(returncode=code, matched=False, exit_reason="process_exit")
 
-    idle_conditions = [
-        condition for condition in wait_conditions if isinstance(condition, Idle)
-    ]
+    idle_conditions = [condition for condition in wait_conditions if isinstance(condition, Idle)]
     if len(idle_conditions) > 1:
         raise ValueError("wait_for supports at most one Idle condition")
 
@@ -124,15 +120,11 @@ def wait_for(
         condition for condition in wait_conditions if isinstance(condition, Expect)
     ]
     if expect_conditions and not process.capture:
-        raise NotImplementedError(
-            "PTY wait_for() Expect conditions require capture=True"
-        )
+        raise NotImplementedError("PTY wait_for() Expect conditions require capture=True")
     expect_states: list[tuple[Expect, _ExpectRuntimeState]] = [
         (
             condition,
-            _ExpectRuntimeState(
-                search_offset=_resolve_expect_offset(condition, process)
-            ),
+            _ExpectRuntimeState(search_offset=_resolve_expect_offset(condition, process)),
         )
         for condition in expect_conditions
     ]
@@ -154,9 +146,7 @@ def wait_for(
     next_idle_sample_at: float | None = None
 
     if idle_condition is not None:
-        timing, idle_reached, predicate = _compile_idle_detector(
-            idle_condition.detector
-        )
+        timing, idle_reached, predicate = _compile_idle_detector(idle_condition.detector)
         if timing is None or (idle_reached is None and predicate is None):
             raise ValueError("Idle condition requires an active idle detector")
         if isinstance(idle_condition.detector, IdleDetection):
@@ -171,9 +161,7 @@ def wait_for(
         previous = process._sample_idle_snapshot(process_cfg=process_cfg)
         next_idle_sample_at = started + timing.sample_interval_seconds
         start_events_seen = _start_event_count(process, start_trigger)
-        idle_armed = (
-            start_trigger is IdleStartTrigger.IMMEDIATE or start_events_seen > 0
-        )
+        idle_armed = start_trigger is IdleStartTrigger.IMMEDIATE or start_events_seen > 0
 
     callback_states: list[tuple[Callback, _WaitCallbackState]] = []
     callback_threads: list[threading.Thread] = []
@@ -206,9 +194,7 @@ def wait_for(
                     callback_state.result = result
                     callback_state.ready.store(True)
                     return
-                if stop_callbacks.wait(
-                    max(0.001, callback_condition.poll_interval_seconds)
-                ):
+                if stop_callbacks.wait(max(0.001, callback_condition.poll_interval_seconds)):
                     return
 
         thread = threading.Thread(target=run_callback, daemon=True)
@@ -228,9 +214,7 @@ def wait_for(
                 process._echo_to_console(sys.stdout)
 
             if process.capture:
-                new_output, current_history_bytes = process._snapshot_output_since(
-                    history_bytes
-                )
+                new_output, current_history_bytes = process._snapshot_output_since(history_bytes)
                 if current_history_bytes > history_bytes:
                     history_update_start = time.perf_counter_ns()
                     buffer = f"{buffer}{new_output}"
@@ -306,13 +290,9 @@ def wait_for(
 
             code = process.poll()
             if code is not None:
-                process._drain_native_until_eof(
-                    timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS
-                )
+                process._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
                 process._finalize("exit")
-                process._exit_status = classify_exit_status(
-                    code, KEYBOARD_INTERRUPT_EXIT_CODES
-                )
+                process._exit_status = classify_exit_status(code, KEYBOARD_INTERRUPT_EXIT_CODES)
                 if process.capture:
                     new_output, current_history_bytes = process._snapshot_output_since(
                         history_bytes
@@ -322,9 +302,7 @@ def wait_for(
                         buffer = f"{buffer}{new_output}"
                         history_bytes = current_history_bytes
                         history_update_count += 1
-                        history_update_ns += (
-                            time.perf_counter_ns() - history_update_start
-                        )
+                        history_update_ns += time.perf_counter_ns() - history_update_start
                         continue
                 if code in KEYBOARD_INTERRUPT_EXIT_CODES:
                     raise KeyboardInterrupt
@@ -367,16 +345,13 @@ def wait_for(
                     delta_seconds=max(0.0, current.sampled_at - previous.sampled_at),
                     process_alive=current.process_alive,
                     pty_input_bytes=current.pty_input_bytes - previous.pty_input_bytes,
-                    pty_output_bytes=current.pty_output_bytes
-                    - previous.pty_output_bytes,
+                    pty_output_bytes=current.pty_output_bytes - previous.pty_output_bytes,
                     pty_control_churn_bytes=(
-                        current.pty_control_churn_bytes
-                        - previous.pty_control_churn_bytes
+                        current.pty_control_churn_bytes - previous.pty_control_churn_bytes
                     ),
                     cpu_percent=current.cpu_percent,
                     disk_io_bytes=current.disk_io_bytes - previous.disk_io_bytes,
-                    network_io_bytes=current.network_io_bytes
-                    - previous.network_io_bytes,
+                    network_io_bytes=current.network_io_bytes - previous.network_io_bytes,
                 )
                 previous = current
                 sample_now = current.sampled_at
@@ -408,9 +383,7 @@ def wait_for(
                 if idle_reached is not None:
                     decision = idle_reached(diff)
                     if not isinstance(decision, IdleDecision):
-                        raise TypeError(
-                            "idle_reached callback must return an IdleDecision"
-                        )
+                        raise TypeError("idle_reached callback must return an IdleDecision")
                     if decision is IdleDecision.ACTIVE:
                         idle_state.last_reset_at = sample_now
                         idle_state.stable_since = None
@@ -453,14 +426,9 @@ def wait_for(
                         returncode=process.poll(),
                         idle_detected=True,
                         exit_reason="idle_timeout",
-                        idle_for_seconds=max(
-                            0.0, sample_now - idle_state.last_reset_at
-                        ),
+                        idle_for_seconds=max(0.0, sample_now - idle_state.last_reset_at),
                     )
-                    if (
-                        idle_condition is not None
-                        and idle_condition.on_callback is not None
-                    ):
+                    if idle_condition is not None and idle_condition.on_callback is not None:
                         action, pending_writes = _invoke_condition_callback(
                             idle_condition.on_callback, idle_result, process
                         )

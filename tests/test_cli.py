@@ -141,9 +141,7 @@ def test_wall_clock_timeout_is_distinct_from_activity_timeout(monkeypatch) -> No
 
     monkeypatch.setattr(cli, "_wait_for_child_with_activity_timeout", fake_wait)
 
-    assert cli.run_command(
-        ["python", "-m", "ci.test"], timeout=2.0, wall_clock_timeout=1.0
-    ) == 0
+    assert cli.run_command(["python", "-m", "ci.test"], timeout=2.0, wall_clock_timeout=1.0) == 0
     assert seen == {
         "child": fake_process,
         "timeout": 2.0,
@@ -793,6 +791,7 @@ def test_run_native_debugger_dump_falls_back_after_failed_debugger(
     def fake_cxxfilt(command, **kwargs):
         del kwargs
         if command == ["C:/tools/c++filt.exe"]:
+
             class Result:
                 returncode = 0
                 stdout = "running_process::NativeProcess::wait::h6b7a0fd0be7a0f11\n"

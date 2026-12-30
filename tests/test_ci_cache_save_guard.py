@@ -45,8 +45,7 @@ class CacheSaveGuardTests(unittest.TestCase):
     def test_setup_soldr_unconditional_save_fails(self) -> None:
         for org in ("forge-ci", "zackees"):
             text = (
-                f"      - uses: {org}/setup-soldr@v0\n"
-                "        with:\n          save-cache: true\n"
+                f"      - uses: {org}/setup-soldr@v0\n        with:\n          save-cache: true\n"
             )
             self.assertEqual(len(check(text)), 1, org)
 
@@ -67,17 +66,13 @@ class CacheSaveGuardTests(unittest.TestCase):
 
     def test_save_requires_main_gate(self) -> None:
         bad = "      - uses: actions/cache/save@v4\n        with:\n          path: .venv\n"
-        good = (
-            "      - if: github.ref == 'refs/heads/main'\n"
-            "        uses: actions/cache/save@v4\n"
-        )
+        good = "      - if: github.ref == 'refs/heads/main'\n        uses: actions/cache/save@v4\n"
         self.assertEqual(len(check(bad)), 1)
         self.assertEqual(check(good), [])
 
     def test_commented_exemption_passes(self) -> None:
         text = (
-            "      # cache-save-exempt: tiny, PR-local by design\n"
-            "      - uses: actions/cache@v4\n"
+            "      # cache-save-exempt: tiny, PR-local by design\n      - uses: actions/cache@v4\n"
         )
         self.assertEqual(check(text), [])
 

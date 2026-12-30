@@ -116,8 +116,10 @@ def test_fetch_parent_pids_parses_platform_command_output(
     monkeypatch.setattr(
         dashboard.subprocess,
         "run",
-        lambda command, **kwargs: commands.append(command)
-        or SimpleNamespace(returncode=0, stdout="10 1\ninvalid\n11 nope\n"),
+        lambda command, **kwargs: (
+            commands.append(command)
+            or SimpleNamespace(returncode=0, stdout="10 1\ninvalid\n11 nope\n")
+        ),
     )
 
     assert dashboard._fetch_parent_pids([]) == {}
@@ -172,9 +174,7 @@ def test_dashboard_handler_serves_html_json_and_404(monkeypatch) -> None:
     handler.do_GET()
     assert 200 in responses
     assert any(
-        b"running-process dashboard" in item
-        for item in responses
-        if isinstance(item, bytes)
+        b"running-process dashboard" in item for item in responses if isinstance(item, bytes)
     )
 
     responses.clear()

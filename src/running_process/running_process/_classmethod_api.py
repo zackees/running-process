@@ -81,25 +81,17 @@ def run(
     if executable is not None:
         raise NotImplementedError("RunningProcess.run does not support executable= yet")
     if stdout not in (None, PIPE):
-        raise NotImplementedError(
-            "RunningProcess.run only supports stdout=None or PIPE"
-        )
+        raise NotImplementedError("RunningProcess.run only supports stdout=None or PIPE")
     if stderr not in (None, PIPE, STDOUT):
-        raise NotImplementedError(
-            "RunningProcess.run only supports stderr=None, PIPE, or STDOUT"
-        )
+        raise NotImplementedError("RunningProcess.run only supports stderr=None, PIPE, or STDOUT")
     if bufsize is not _BUFSIZE_NOT_SET and bufsize != 1:
-        raise NotImplementedError(
-            "RunningProcess.run only supports default buffering or bufsize=1"
-        )
+        raise NotImplementedError("RunningProcess.run only supports default buffering or bufsize=1")
     if _other_popen_kwargs:
         unsupported = ", ".join(sorted(_other_popen_kwargs))
         raise NotImplementedError(
             f"RunningProcess.run does not support extra Popen kwargs: {unsupported}"
         )
-    should_text = (
-        text or universal_newlines or encoding is not None or errors is not None
-    )
+    should_text = text or universal_newlines or encoding is not None or errors is not None
     effective_stdin = PIPE if input is not None and stdin is None else stdin
     proc = cls(
         args,
@@ -126,9 +118,7 @@ def run(
         )
         proc._proc.write_stdin(payload)
     try:
-        returncode = proc.wait(
-            timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit
-        )
+        returncode = proc.wait(timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit)
     except TimeoutError as exc:
         raise TimeoutExpired(args, timeout) from exc
 
@@ -324,11 +314,7 @@ def run_streaming(
         code = process.poll()
         if stdout_callback is not None:
             for line in process.drain_stdout():
-                text = (
-                    line.decode("utf-8", errors="replace")
-                    if isinstance(line, bytes)
-                    else line
-                )
+                text = line.decode("utf-8", errors="replace") if isinstance(line, bytes) else line
                 stdout_callback(text)
             for line in process.drain_stderr():
                 _safe_console_write(sys.stderr, line)

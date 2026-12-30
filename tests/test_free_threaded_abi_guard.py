@@ -11,9 +11,7 @@ class TestFreeThreadedAbiGuard(unittest.TestCase):
 
     def _with_interpreter(self, *, gil_disabled: int, ext_suffix: str):
         values = {"Py_GIL_DISABLED": gil_disabled, "EXT_SUFFIX": ext_suffix}
-        return mock.patch.object(
-            _abi_guard.sysconfig, "get_config_var", values.__getitem__
-        )
+        return mock.patch.object(_abi_guard.sysconfig, "get_config_var", values.__getitem__)
 
     def test_gil_enabled_interpreter_is_never_blocked(self) -> None:
         with self._with_interpreter(gil_disabled=0, ext_suffix=".cp313-win_amd64.pyd"):

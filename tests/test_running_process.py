@@ -25,9 +25,7 @@ def test_finished_becomes_true_without_poll() -> None:
         if process.finished:
             break
         time.sleep(0.05)
-    assert (
-        process.finished
-    ), "Process.finished never became True without explicit poll()"
+    assert process.finished, "Process.finished never became True without explicit poll()"
     assert process.returncode == 0
 
 

@@ -185,9 +185,7 @@ class AsyncModuleFunctionCoverageTests(unittest.IsolatedAsyncioTestCase):
         terminate = AsyncMock(return_value=True)
         tree = AsyncMock(return_value="tree")
         find = AsyncMock(return_value=["process"])
-        launch = AsyncMock(
-            return_value=(9, 1.5, "tool", "work", "origin", "contained")
-        )
+        launch = AsyncMock(return_value=(9, 1.5, "tool", "work", "origin", "contained"))
         with (
             patch.object(rp_asyncio, "_native_kill_process_tree_async", kill),
             patch.object(rp_asyncio, "_native_terminate_process_tree_async", terminate),

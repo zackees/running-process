@@ -76,15 +76,11 @@ class TestSetHostIconFromBytes(unittest.TestCase):
     def test_garbage_bytes_never_report_success(self):
         # An unsupported terminal refuses first; a supported one fails to
         # decode. Returning None as though it worked is the one wrong answer.
-        with self.assertRaises(
-            (window_icon.IconUnsupportedError, ValueError, OSError)
-        ):
+        with self.assertRaises((window_icon.IconUnsupportedError, ValueError, OSError)):
             window_icon.set_host_icon_from_bytes(b"\xff" * 64)
 
     def test_empty_bytes_never_report_success(self):
-        with self.assertRaises(
-            (window_icon.IconUnsupportedError, ValueError, OSError)
-        ):
+        with self.assertRaises((window_icon.IconUnsupportedError, ValueError, OSError)):
             window_icon.set_host_icon_from_bytes(b"")
 
     def test_raises_when_native_is_absent(self):
@@ -99,9 +95,7 @@ class TestSetHostIconFromBytes(unittest.TestCase):
     def test_accepts_a_bytearray(self):
         # Callers reading from a file or a resource loader get bytearray or
         # memoryview; the conversion happens here rather than at every call.
-        with self.assertRaises(
-            (window_icon.IconUnsupportedError, ValueError, OSError)
-        ):
+        with self.assertRaises((window_icon.IconUnsupportedError, ValueError, OSError)):
             window_icon.set_host_icon_from_bytes(bytearray(b"\xff" * 32))
 
 
@@ -167,9 +161,7 @@ class TestChildScope(unittest.TestCase):
             lambda: window_icon.set_host_icon_from_bytes(b"\xff" * 32, 0),
             lambda: window_icon.set_host_icon_stock(window_icon.StockIcon.WARNING, 0),
         ):
-            with self.assertRaises(
-                (window_icon.IconUnsupportedError, ValueError, OSError)
-            ):
+            with self.assertRaises((window_icon.IconUnsupportedError, ValueError, OSError)):
                 call()
 
     def test_a_childless_pid_is_reported_even_where_the_host_is_supported(self):

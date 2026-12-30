@@ -159,8 +159,8 @@ def _track_pytest_failure_excerpt(analytics: RunAnalytics, line: str) -> None:
         elif analytics.pytest_failure_excerpt[-1] != line:
             analytics.pytest_failure_excerpt.append(line)
         analytics._capturing_pytest_failure = True
-        analytics._failure_capture_remaining = (
-            _PYTEST_FAILURE_LINE_LIMIT - len(analytics.pytest_failure_excerpt)
+        analytics._failure_capture_remaining = _PYTEST_FAILURE_LINE_LIMIT - len(
+            analytics.pytest_failure_excerpt
         )
         return
     if analytics._capturing_pytest_failure and analytics._failure_capture_remaining > 0:
@@ -197,18 +197,15 @@ def _emit_failure_summary(
     returncode: int,
 ) -> None:
     _write_console_line(
-        f"[run_logged] failure analytics written to {analytics_path} "
-        f"(exit_code={returncode})\n"
+        f"[run_logged] failure analytics written to {analytics_path} (exit_code={returncode})\n"
     )
     if analytics.last_test_nodeid is not None:
         _write_console_line(
-            "[run_logged] last pytest nodeid before failure: "
-            f"{analytics.last_test_nodeid}\n"
+            f"[run_logged] last pytest nodeid before failure: {analytics.last_test_nodeid}\n"
         )
     if analytics.last_nonempty_line is not None:
         _write_console_line(
-            "[run_logged] last non-empty output line: "
-            f"{analytics.last_nonempty_line}\n"
+            f"[run_logged] last non-empty output line: {analytics.last_nonempty_line}\n"
         )
     if analytics.fault_lines:
         _write_console_line("[run_logged] fault-marked output lines:\n")

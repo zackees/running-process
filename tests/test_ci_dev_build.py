@@ -76,17 +76,13 @@ def test_ensure_dev_wheel_builds_and_records_state(monkeypatch, tmp_path: Path) 
     assert built_wheel.name in state
 
 
-def test_ensure_dev_wheel_force_rebuilds_matching_cached_wheel(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_ensure_dev_wheel_force_rebuilds_matching_cached_wheel(monkeypatch, tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     dist.mkdir()
     wheel = dist / "running_process-3.0.2-cp313-cp313-win_amd64.whl"
     wheel.write_text("old wheel", encoding="utf-8")
     (dist / ".running-process-dev-build.json").write_text(
-        '{"fingerprint": "abc123", "wheel": "'
-        + wheel.name
-        + '"}',
+        '{"fingerprint": "abc123", "wheel": "' + wheel.name + '"}',
         encoding="utf-8",
     )
     calls: list[list[str]] = []
@@ -108,9 +104,7 @@ def test_ensure_dev_wheel_force_rebuilds_matching_cached_wheel(
     )
 
     assert action == "built"
-    assert calls == [
-        [str(tmp_path / ".venv" / "Scripts" / "python.exe"), "build.py", "--dev"]
-    ]
+    assert calls == [[str(tmp_path / ".venv" / "Scripts" / "python.exe"), "build.py", "--dev"]]
     assert not (dist / ".running-process-dev-build.json").exists()
 
 

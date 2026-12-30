@@ -44,9 +44,7 @@ class ProcessWatchConfigurationTests(unittest.TestCase):
 
     def test_cooldown_must_be_finite(self) -> None:
         for value in (nan, inf, -inf):
-            with self.subTest(value=value), self.assertRaises(
-                ProcessWatchConfigurationError
-            ):
+            with self.subTest(value=value), self.assertRaises(ProcessWatchConfigurationError):
                 ProcessWatch.on_spawn(cooldown_seconds=value)
 
     def test_immediate_symbolization_is_rejected_up_front(self) -> None:

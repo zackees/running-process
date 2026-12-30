@@ -39,9 +39,7 @@ def test_stream_iter_merges_stderr_into_stdout_by_default() -> None:
 
 def test_stream_iter_latches_exit_code_while_stderr_keeps_draining() -> None:
     child_code = (
-        "import sys, time; "
-        "time.sleep(0.2); "
-        "print('late-stderr', file=sys.stderr, flush=True)"
+        "import sys, time; time.sleep(0.2); print('late-stderr', file=sys.stderr, flush=True)"
     )
     script = (
         "import subprocess, sys; "
@@ -52,9 +50,7 @@ def test_stream_iter_latches_exit_code_while_stderr_keeps_draining() -> None:
 
     events = list(process.stream_iter(timeout=5))
 
-    assert any(
-        event == ProcessOutputEvent(None, "late-stderr", 1) for event in events[:-1]
-    )
+    assert any(event == ProcessOutputEvent(None, "late-stderr", 1) for event in events[:-1])
     assert events[-1] == ProcessOutputEvent(EOS, EOS, 1)
     assert events[-1].finished_and_drained is True
 
@@ -96,9 +92,7 @@ def test_stream_iter_single_terminal_event_when_process_exits_without_output() -
     assert events[0].finished_and_drained is True
 
 
-def test_stream_iter_can_surface_exit_code_on_last_payload_before_terminal_event() -> (
-    None
-):
+def test_stream_iter_can_surface_exit_code_on_last_payload_before_terminal_event() -> None:
     process = RunningProcess(
         [
             sys.executable,
@@ -123,9 +117,7 @@ def test_stream_iter_times_out_when_no_output_and_process_has_not_exited() -> No
     )
 
     iterator = process.stream_iter(timeout=0.05)
-    with pytest.raises(
-        TimeoutError, match="No stdout or stderr available before timeout"
-    ):
+    with pytest.raises(TimeoutError, match="No stdout or stderr available before timeout"):
         next(iterator)
 
     process.wait(timeout=5)

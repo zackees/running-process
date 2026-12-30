@@ -34,15 +34,18 @@ def test_identity_or_client_cannot_sneak_into_registration() -> None:
 
 
 def test_platform_private_dir_remains_transport_free() -> None:
-    assert platform_manifest_failures(
-        tomllib.loads(
-            """
+    assert (
+        platform_manifest_failures(
+            tomllib.loads(
+                """
             [features]
             private-dir = []
             ipc = ["private-dir", "dep:interprocess"]
             """
+            )
         )
-    ) == []
+        == []
+    )
 
 
 def test_resolver_rejects_ipc_identity_client_and_runtime_packages() -> None:
@@ -98,9 +101,7 @@ def test_external_consumer_fixture_is_an_independent_no_default_manifest() -> No
     # `replace` normalizes the separator: the manifest path is absolute and
     # uses backslashes on Windows, where this asserted a POSIX substring and
     # failed. Nothing caught it because the Windows lane died at Lint first.
-    assert "daemon-registration-consumer/pass/Cargo.toml" in command[-1].replace(
-        "\\", "/"
-    )
+    assert "daemon-registration-consumer/pass/Cargo.toml" in command[-1].replace("\\", "/")
 
 
 def test_dispatcher_exposes_registration_guard_and_runtime_contract() -> None:

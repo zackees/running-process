@@ -29,9 +29,7 @@ os.environ.setdefault("RUNNING_PROCESS_NO_PTY_TEXT_WARNING", "1")
 
 ECHO = "print('lifecycle')"
 SLEEPER = "import time; time.sleep(60)"
-LIVE_ECHO = (
-    "import sys, time; print('lifecycle'); sys.stdout.flush(); time.sleep(30)"
-)
+LIVE_ECHO = "import sys, time; print('lifecycle'); sys.stdout.flush(); time.sleep(30)"
 STDIN_ECHO = "import sys; sys.stdout.write(sys.stdin.read())"
 
 
@@ -209,9 +207,7 @@ class TestPtyLifecycleAsync(unittest.IsolatedAsyncioTestCase):
             await process.close()
 
     async def test_write_reaches_the_child(self) -> None:
-        process = AsyncPseudoTerminalProcess(
-            [sys.executable, "-c", "print(input())"]
-        )
+        process = AsyncPseudoTerminalProcess([sys.executable, "-c", "print(input())"])
         await process.start()
         try:
             await process.write(b"pty-input\r\n", True)

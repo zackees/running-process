@@ -55,9 +55,7 @@ class LicenseMetadataTest(unittest.TestCase):
                     f"{manifest.relative_to(ROOT)} must inherit the workspace licence",
                 )
             else:
-                self.assertEqual(
-                    license_value, expected, str(manifest.relative_to(ROOT))
-                )
+                self.assertEqual(license_value, expected, str(manifest.relative_to(ROOT)))
 
     def test_no_stale_bsd_identity_in_manifests(self) -> None:
         for relative in ("pyproject.toml", "Cargo.toml"):

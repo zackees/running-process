@@ -35,16 +35,10 @@ if TYPE_CHECKING:
     from running_process.running_process._core import RunningProcess
 
 
-def echo_streams(
-    process: RunningProcess, echo_callback: EchoCallback | None = None
-) -> None:
+def echo_streams(process: RunningProcess, echo_callback: EchoCallback | None = None) -> None:
     for stream, line in process.drain_combined():
         if echo_callback is not None:
-            text = (
-                line.decode("utf-8", errors="replace")
-                if isinstance(line, bytes)
-                else line
-            )
+            text = line.decode("utf-8", errors="replace") if isinstance(line, bytes) else line
             echo_callback(text)
         else:
             target = sys.stdout if stream == "stdout" else sys.stderr
@@ -129,11 +123,7 @@ def _wait_impl(
                 raise_on_abnormal_exit=raise_on_abnormal_exit,
             )
         else:
-            deadline = (
-                time.time() + effective_timeout
-                if effective_timeout is not None
-                else None
-            )
+            deadline = time.time() + effective_timeout if effective_timeout is not None else None
             while True:
                 code = process.poll()
                 if code is not None:
@@ -156,15 +146,11 @@ def _wait_impl(
                 process._pty_process._echo_to_console(sys.stdout)
         process._end_time = process._end_time or time.time()
         RunningProcessManagerSingleton.unregister(process)
-        process._exit_status = classify_exit_status(
-            code, process.KEYBOARD_INTERRUPT_EXIT_CODES
-        )
+        process._exit_status = classify_exit_status(code, process.KEYBOARD_INTERRUPT_EXIT_CODES)
         finalize_wait(process)
         return code
     effective_timeout = timeout if timeout is not None else process.timeout
-    deadline = (
-        time.time() + effective_timeout if effective_timeout is not None else None
-    )
+    deadline = time.time() + effective_timeout if effective_timeout is not None else None
     if not echo_active:
         try:
             code = process._proc.wait(timeout=effective_timeout)
@@ -189,9 +175,7 @@ def _wait_impl(
 
     process._end_time = process._end_time or time.time()
     RunningProcessManagerSingleton.unregister(process)
-    process._exit_status = classify_exit_status(
-        code, process.KEYBOARD_INTERRUPT_EXIT_CODES
-    )
+    process._exit_status = classify_exit_status(code, process.KEYBOARD_INTERRUPT_EXIT_CODES)
     if code in process.KEYBOARD_INTERRUPT_EXIT_CODES:
         finalize_wait(process)
         raise KeyboardInterrupt
@@ -239,9 +223,7 @@ def _wait_for_idle_impl(
     _validate_echo_flag(echo)
     _validate_echo_timestamps(echo_timestamps)
     if process._pty_process is None:
-        raise NotImplementedError(
-            "idle detection currently only supports PTY-backed processes"
-        )
+        raise NotImplementedError("idle detection currently only supports PTY-backed processes")
 
     echo_active = bool(echo) or echo_timestamps is not None
     echo_callback = resolve_echo_callback(process, echo, echo_timestamps)
@@ -303,9 +285,7 @@ def _wait_for_expect_impl(
     _validate_echo_flag(echo)
     _validate_echo_timestamps(echo_timestamps)
     if process._pty_process is None:
-        raise NotImplementedError(
-            "wait_for_expect currently only supports PTY-backed processes"
-        )
+        raise NotImplementedError("wait_for_expect currently only supports PTY-backed processes")
     echo_active = bool(echo) or echo_timestamps is not None
     echo_callback = resolve_echo_callback(process, echo, echo_timestamps)
     result = process._pty_process.wait_for_expect(
@@ -330,9 +310,7 @@ def _wait_for_expect_impl(
 
 def checkpoint(process: RunningProcess) -> WaitCheckpoint:
     if process._pty_process is None:
-        raise NotImplementedError(
-            "checkpoint currently only supports PTY-backed processes"
-        )
+        raise NotImplementedError("checkpoint currently only supports PTY-backed processes")
     return process._pty_process.checkpoint()
 
 
@@ -377,9 +355,7 @@ def _wait_for_impl(
     _validate_echo_flag(echo)
     _validate_echo_timestamps(echo_timestamps)
     if process._pty_process is None:
-        raise NotImplementedError(
-            "wait_for currently only supports PTY-backed processes"
-        )
+        raise NotImplementedError("wait_for currently only supports PTY-backed processes")
 
     echo_active = bool(echo) or echo_timestamps is not None
     echo_callback = resolve_echo_callback(process, echo, echo_timestamps)

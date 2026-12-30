@@ -242,9 +242,7 @@ def snapshot() -> Snapshot:
     """
     native_mod = _native_module()
     if native_mod is None:
-        raise ProbeUnavailableError(
-            "this build of running_process._native has no probe support"
-        )
+        raise ProbeUnavailableError("this build of running_process._native has no probe support")
 
     # Native capture first: it suspends siblings briefly, and doing it before
     # the interpreter walk keeps the two views as close together in time as
@@ -253,17 +251,13 @@ def snapshot() -> Snapshot:
 
     result = Snapshot(
         modules=[
-            ModuleInfo(name=m["name"], path=m["path"], base=m["base"])
-            for m in captured["modules"]
+            ModuleInfo(name=m["name"], path=m["path"], base=m["base"]) for m in captured["modules"]
         ]
     )
     for os_tid, frames in captured["threads"].items():
         result.threads[os_tid] = ThreadDump(
             os_tid=os_tid,
-            native=[
-                NativeFrame(module_index=index, offset=offset)
-                for index, offset in frames
-            ],
+            native=[NativeFrame(module_index=index, offset=offset) for index, offset in frames],
         )
 
     # Map interpreter thread ids to OS thread ids. `sys._current_frames()` is
@@ -438,7 +432,5 @@ def write_dump(
     if extra_metadata:
         metadata.update(extra_metadata)
     metadata_path = directory / f"{stem}.json"
-    metadata_path.write_text(
-        json.dumps(metadata, indent=2, sort_keys=True), encoding="utf-8"
-    )
+    metadata_path.write_text(json.dumps(metadata, indent=2, sort_keys=True), encoding="utf-8")
     return metadata_path

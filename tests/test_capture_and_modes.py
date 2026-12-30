@@ -444,6 +444,7 @@ class TestEchoTimestamps(unittest.TestCase):
         rp.wait(echo=lambda line: lines.append(line), echo_timestamps="relative")
         # Extract numeric timestamps
         import re
+
         timestamps = []
         for line in lines:
             m = re.match(r"\[(\d+\.\d+)\]", line)

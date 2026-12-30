@@ -48,14 +48,7 @@ def resolve_pdbcopy() -> str:
     for kits_root in kits_roots:
         for arch in ("x64", "arm64", "x86"):
             candidates.append(
-                str(
-                    kits_root
-                    / "Windows Kits"
-                    / "10"
-                    / "Debuggers"
-                    / arch
-                    / "pdbcopy.exe"
-                )
+                str(kits_root / "Windows Kits" / "10" / "Debuggers" / arch / "pdbcopy.exe")
             )
     for candidate in candidates:
         if candidate and Path(candidate).exists():
@@ -105,9 +98,7 @@ def _native_extension_entry(wheel: Path) -> str:
             lower = name.lower()
             if lower.startswith("running_process/") and lower.endswith(".pyd"):
                 return name
-    raise RuntimeError(
-        f"could not find running_process native extension inside {wheel}"
-    )
+    raise RuntimeError(f"could not find running_process native extension inside {wheel}")
 
 
 def _replace_wheel_entries(wheel: Path, replacements: dict[str, bytes]) -> None:
