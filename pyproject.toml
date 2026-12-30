@@ -97,6 +97,8 @@ external = ["KBI001", "KBI002"]
 "tests/**/*.py" = ["N802", "N803", "N806", "PT009", "PT027"]
 
 [tool.pyrighter]
+# protoc emits dynamic descriptor tables. Check consumers against its generated .pyi.
+ignore = ["src/running_process/broker_v2/broker_v1_envelope_pb2.py"]
 typeCheckingMode = "basic"
 pythonVersion = "3.11"
 include = ["src", "tests", "ci"]
