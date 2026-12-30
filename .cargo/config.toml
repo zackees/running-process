@@ -1,0 +1,4 @@
+# Test fixtures are resolved relative to <profile>/deps/<test>. This
+# nightly otherwise nests test binaries under build/<crate>/<hash>/out.
+[unstable]
+build-dir-new-layout = false

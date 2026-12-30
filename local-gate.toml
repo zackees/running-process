@@ -13,5 +13,5 @@ tools = ["soldr", "uv"]
 mode = "enforce"
 skip = ["ci.yml:lint"]
 covered-by = { "ci.yml:lint" = ["py-static"] }
-surfaces = ["ci/**", "lints/**", "dylint.toml", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
+surfaces = ["ci/**", ".cargo/config.toml", ".github/scripts/**", "lints/**", "dylint.toml", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
 audit-rate = 0

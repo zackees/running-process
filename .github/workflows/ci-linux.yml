@@ -1,6 +1,6 @@
 name: CI Preflight (Linux)
 
-# Full Linux suite called by ci.yml on ci-full PRs and nightly. Calls
+# Full Linux suite called by ci.yml on full manual dispatch and nightly. Calls
 # ci-preflight.yml twice for native glibc (linux-x86 + linux-arm) and
 # ci-preflight-rust.yml twice for musl cross targets. musl variants are
 # Rust-only because the runner's Python is glibc-linked.
