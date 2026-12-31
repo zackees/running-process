@@ -67,6 +67,13 @@ class LocalGateProofTests(unittest.TestCase):
         self.assertIn("integration-test:", workflow)
         self.assertIn("'ci-integration'", workflow)
 
+    def test_skipping_ci_lint_requires_the_dylint_lane(self) -> None:
+        config = (local_gate.ROOT / "local-gate.toml").read_text(encoding="utf-8")
+        lane = config.split("[gate.lanes.dylint]", 1)[1].split("\n[", 1)[0]
+        self.assertIn('"ci/dylint_gate.py", "--require"', lane)
+        covered = next(line for line in config.splitlines() if line.startswith("covered-by ="))
+        self.assertIn('"dylint"', covered)
+
     def test_wrong_source_and_selection_never_prove_this_gate(self) -> None:
         cases = (
             FieldCase("workspace", ("/work/another-repo", "relative/repo")),

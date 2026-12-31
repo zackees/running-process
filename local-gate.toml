@@ -23,10 +23,18 @@ tools = ["soldr"]
 run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/local_gate.py", "--lane", "py-static"]
 tools = ["uv"]
 
+# Both repo-owned Dylint libraries. The `rust` lane runs only the env-literal one
+# (dylint.toml), so without this lane an attested commit would skip `ci.yml:lint`
+# with the platform-boundary library never run. `--require` fails on a missing
+# nightly instead of attesting a skipped run.
+[gate.lanes.dylint]
+run = ["uv", "run", "--no-project", "--python", "3.11", "python", "ci/dylint_gate.py", "--require"]
+tools = ["soldr", "rustup"]
+
 [gate.trust]
 mode = "enforce"
 skip = ["ci.yml:lint"]
-covered-by = { "ci.yml:lint" = ["rust", "py-static"] }
+covered-by = { "ci.yml:lint" = ["rust", "py-static", "dylint"] }
 surfaces = ["ci/**", "lints/**", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
 full-labels = ["ci-full", "ci-integration"]
 audit-rate = 10
