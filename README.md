@@ -70,6 +70,15 @@ below for consumers that depend on them.
 | `launch_detached` (and `running_process.asyncio.launch_detached`) | **Yes** — it connects to the broker, starting it when it is not already running |
 | `running_process.daemon.spawn_daemon` | No broker connection, but it uses the separately packaged binary trampoline and is intended for daemon infrastructure rather than ordinary process use |
 
+### Python v2 broker handshake
+
+Install `running-process[broker-v2]` and import `Service` from `running_process.broker_v2`.
+Use `Service("my-tool", "1.0.0").negotiate(stream)` on a connected, buffered binary stream to get the backend endpoint.
+For an embedded broker, call `service.serve_hello(stream, backend_pipe)` once per connection.
+The application owns the private listener, deadlines, daemon startup and backend transport.
+The v2 control handshake reuses the frozen v1 envelope. Regenerate the bindings from the repo root with
+`protoc -I crates/running-process-protocol/proto/broker_v1 --python_out=src/running_process/broker_v2 --pyi_out=src/running_process/broker_v2 broker_v1_envelope.proto` (protoc 34.1).
+
 ### v1 broker documentation
 
 <details>

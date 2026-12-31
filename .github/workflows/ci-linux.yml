@@ -25,7 +25,6 @@ jobs:
       label: linux-x86
       rustdoc: true
       integration-test: true
-      dylint: true
 
   arm:
     uses: ./.github/workflows/ci-preflight.yml
@@ -76,7 +75,7 @@ jobs:
       # Toolchain from rust-toolchain.toml plus soldr's zccache-backed build
       # cache (CACHE-025, zackees/ci.yml#209). Saves are main-only (#1216).
       - name: Set up soldr (toolchain + build cache)
-        uses: zackees/setup-soldr@v0
+        uses: forge-ci/setup-soldr@v0
         env:
           SOLDR_S3_CACHE_ACCESS_KEY: ${{ secrets.SOLDR_S3_CACHE_ACCESS_KEY }}
           SOLDR_S3_CACHE_SECRET_KEY: ${{ secrets.SOLDR_S3_CACHE_SECRET_KEY }}

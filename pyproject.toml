@@ -4,7 +4,7 @@ build-backend = "soldr"
 
 [project]
 name = "running_process"
-version = "4.10.21"
+version = "4.10.23"
 description = "A Rust-backed subprocess wrapper with split stdout/stderr streaming"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,6 +12,9 @@ license = { text = "MIT" }
 license-files = ["LICENSE"]
 authors = [{ name = "Your Name", email = "your.email@example.com" }]
 dependencies = []
+
+[project.optional-dependencies]
+broker-v2 = ["protobuf>=7.34.1"]
 
 [project.scripts]
 running-process = "running_process.cli:main"
@@ -24,6 +27,8 @@ Issues = "https://github.com/zackees/running-process/issues"
 
 [dependency-groups]
 dev = [
+    "protobuf>=7.34.1",
+    "types-protobuf",
     # No `[zig]` extra: zig is a competing cross-compile toolchain and is
     # banned by ci/cross_compiler_guard.py. Old-glibc wheels come from the
     # manylinux2014 container instead.
@@ -34,6 +39,7 @@ dev = [
     # [tool.pytest.ini_options] below. On fire it dumps every thread's
     # Python stack so the offending test is identifiable in CI logs.
     "pytest-timeout>=2.3.0",
+    "pyrighter @ https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl",
     "ruff>=0.8.0",
 ]
 
@@ -75,6 +81,7 @@ markers = [
 ]
 
 [tool.ruff]
+extend-exclude = ["*_pb2.py", "*_pb2.pyi"]
 target-version = "py310"
 line-length = 100
 
@@ -88,6 +95,15 @@ external = ["KBI001", "KBI002"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["N802", "N803", "N806", "PT009", "PT027"]
+
+[tool.pyrighter]
+# protoc emits dynamic descriptor tables. Check consumers against its generated .pyi.
+ignore = ["src/running_process/broker_v2/broker_v1_envelope_pb2.py"]
+typeCheckingMode = "basic"
+pythonVersion = "3.11"
+include = ["src", "tests", "ci"]
+extraPaths = ["src"]
+reportMissingModuleSource = "none"
 
 [tool.coverage.run]
 source = ["running_process"]

@@ -6,6 +6,7 @@ import platform
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -225,6 +226,22 @@ def _rust_coverage_environment() -> dict[str, str]:
 def _rust_coverage_profile_dir(coverage_env: dict[str, str]) -> Path:
     configured = coverage_env.get("CARGO_LLVM_COV_TARGET_DIR")
     return Path(configured) if configured else ROOT / "target"
+
+
+def _restore_profile_read_access(profile_dir: Path) -> None:
+    """Keep nextest profiles readable for Soldr preflight and llvm-profdata."""
+    if os.name != "posix":
+        return
+    for profile in profile_dir.glob("*.profraw"):
+        info = profile.lstat()
+        if (
+            stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1
+            and info.st_uid == os.geteuid()
+            and not info.st_mode & stat.S_IRUSR
+        ):
+            print(f"coverage: restoring owner read access on {profile}", flush=True)
+            profile.chmod(stat.S_IMODE(info.st_mode) | stat.S_IRUSR)
 
 
 def command_timeout_seconds() -> float | None:
@@ -852,6 +869,9 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
             cargo_cmd = _rust_coverage_test_command()
             if run(cargo_cmd) != 0:
                 return 1
+            # Soldr inspects the target directory before the next command,
+            # well before the final profile validation and merge.
+            _restore_profile_read_access(_rust_coverage_profile_dir(coverage_env))
             # nextest intentionally does not execute rustdoc tests. The
             # repository's public examples are executable API contracts, so
             # keep them in the same instrumented profile set instead of

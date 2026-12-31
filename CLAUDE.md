@@ -23,7 +23,7 @@ A Rust-backed Python library (v4.6.4) for subprocess and PTY process management 
 and a release bumps all of them in lockstep
 (`ci/version_check.py` enforces it). The rest are `publish = false` and exist
 only inside this repo:
-- **`running-process-protocol`** (`crates/running-process-protocol/`, published implementation detail): owns broker and daemon protobuf schemas plus their `prost-build`/`protox` build script. `running-process` re-exports the generated types only behind `client`, so process-only consumers do not compile protocol code generation (#1144).
+- **`running-process-protocol`** (`crates/running-process-protocol/`, published implementation detail): owns broker and daemon schemas and checked-in bindings. After editing a schema, run `uv run --no-project python -m ci.protocol_bindings --write`. The standalone `ci/protocol-gen` package keeps code generation out of consumer builds.
 - **`running-process`** (`crates/running-process/`): the crate consumers depend on. Feature-gated subsystems:
   - **`core`** (always on) — OS-level subprocess abstraction (`NativeProcess` — pipe I/O, signaling, Job Objects/process groups).
   - **`pty`** — PTY-backed process APIs (`portable-pty` on Unix, ConPTY on Windows), including terminal graphics capability reporting.
@@ -122,10 +122,9 @@ exact rustc diagnostics, which differ per host.
 
 **Linting:**
 ```bash
-./lint                           # Full suite: ruff + black + isort + pyright + KBI checker + spawn-path-guard
+./lint                           # Full suite: ruff + pyrighter + KBI checker + spawn-path-guard
 uv run ruff check --fix src tests
-uv run black src tests
-uv run pyright src tests
+uv run pyrighter --baselinemode lock
 ```
 
 The lint pass also runs `ci/spawn_path_guard.py`, which forbids raw `Command::new` / `.spawn()` / `portable_pty` / `CreatePipe` / `ChildStd*::from` outside the sanitized spawn layer. New call sites need an explicit allowlist entry with a justification comment — see existing entries for the shape.

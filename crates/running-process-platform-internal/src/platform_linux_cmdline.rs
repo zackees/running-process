@@ -1,4 +1,3 @@
-
 //! Linux `/proc/<pid>/cmdline` implementation. The kernel writes argv as
 //! NUL-separated opaque bytes, with a trailing NUL.
 

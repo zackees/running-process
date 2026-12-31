@@ -2,7 +2,7 @@
 
 The contract is intentionally structural: a feature branch inside the root
 build script would still make Cargo compile its build dependencies.  The
-protocol code generator must therefore live in a client-only package.
+protocol code generator must therefore live outside the published packages.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ class TestProtocolCodegenIsolation(unittest.TestCase):
         # Resolved through the feature graph, not by direct membership: #1193
         # moved the package behind `client`'s `daemon-registration*` and
         # `frame-v1-codec` sub-features, which left this assertion red on
-        # main. A process-only build still must not reach the codegen crate.
+        # main. A process-only build still must not reach the protocol crate.
         seen: set[str] = set()
         pending = ["client"]
         while pending:
@@ -56,11 +56,18 @@ class TestProtocolCodegenIsolation(unittest.TestCase):
         self.assertNotIn("protox", manifest.get("build-dependencies", {}))
 
     def test_protocol_package_owns_codegen_and_root_reexports_it(self) -> None:
+        """The package owns generated types. Only the offline tool compiles schemas."""
         protocol_manifest = tomllib.loads(PROTOCOL_MANIFEST.read_text(encoding="utf-8"))
 
-        self.assertTrue(PROTOCOL_BUILD.is_file())
-        self.assertIn("prost-build", protocol_manifest["build-dependencies"])
-        self.assertIn("protox", protocol_manifest["build-dependencies"])
+        self.assertFalse(PROTOCOL_BUILD.exists())
+        self.assertNotIn("build-dependencies", protocol_manifest)
+        self.assertFalse(protocol_manifest["dependencies"]["prost"]["default-features"])
+        generator = tomllib.loads(
+            (ROOT / "ci/protocol-gen/Cargo.toml").read_text(encoding="utf-8")
+        )
+        self.assertFalse(generator["package"]["publish"])
+        self.assertIn("prost-build", generator["build-dependencies"])
+        self.assertIn("protox", generator["build-dependencies"])
         self.assertIn(
             "running_process_protocol::daemon", ROOT_LIB.read_text(encoding="utf-8")
         )

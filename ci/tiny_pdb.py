@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shutil
 import subprocess
 import zipfile
@@ -14,33 +15,28 @@ from ci.wheel_record import record_entry, render_record
 _GLOBAL_RELEASE_RUSTFLAGS = (
     "-C force-frame-pointers=yes",
     "-C force-unwind-tables=yes",
-    "-C debuginfo=0",
 )
 
 
 def apply_tiny_pdb_env(env: dict[str, str]) -> dict[str, str]:
     rendered = " ".join(_GLOBAL_RELEASE_RUSTFLAGS)
+    # Cargo's release profile retains line tables in our crates only.
+    # Overriding that profile disables the wheel's Windows debug database.
+    if platform.system() != "Windows":
+        rendered += " -C debuginfo=0"
     current = env.get("RUSTFLAGS", "").strip()
     updated = env.copy()
     updated["RUSTFLAGS"] = f"{current} {rendered}".strip() if current else rendered
     return updated
 
 
-def stripped_pdb_path(root: Path = ROOT) -> Path:
-    return root / "target" / "tiny-pdb" / host_target_triple() / "_native.stripped.pdb"
+def release_pdb_path(target_dir: Path) -> Path:
+    """Use the same target layout as preserve_dev_pdb for the exact wheel."""
+    return target_dir / host_target_triple() / "release" / "_native.pdb"
 
 
 def filtered_pdb_path(root: Path = ROOT) -> Path:
     return root / "target" / "tiny-pdb" / host_target_triple() / "_native.tiny.pdb"
-
-
-def final_crate_rustc_args(root: Path = ROOT) -> list[str]:
-    stripped = stripped_pdb_path(root)
-    stripped.parent.mkdir(parents=True, exist_ok=True)
-    return [
-        "-Cdebuginfo=line-tables-only",
-        f"-Clink-arg=/PDBSTRIPPED:{stripped}",
-    ]
 
 
 def resolve_pdbcopy() -> str:
@@ -87,6 +83,7 @@ def filter_public_pdb(
             resolve_pdbcopy(),
             str(source_pdb),
             str(destination_pdb),
+            "-p",
             f"-F:@{filter_file}",
         ],
         capture_output=True,

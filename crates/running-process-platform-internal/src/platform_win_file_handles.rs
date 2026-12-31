@@ -1,4 +1,3 @@
-
 //! Windows handle snapshot via
 //! `NtQuerySystemInformation(SystemExtendedHandleInformation=64)`
 //! filtered by PID, then `DuplicateHandle` + `NtQueryObject` to

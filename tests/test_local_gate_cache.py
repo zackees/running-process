@@ -11,7 +11,7 @@ class RemoteCacheGuardTests(unittest.TestCase):
         text = """jobs:
   test:
     steps:
-      - uses: zackees/setup-soldr@v0
+      - uses: forge-ci/setup-soldr@v0
         with:
           save-cache: auto
           save-cache-remote: true
@@ -26,7 +26,7 @@ class RemoteCacheGuardTests(unittest.TestCase):
         text = """jobs:
   test:
     steps:
-      - uses: zackees/setup-soldr@v0
+      - uses: forge-ci/setup-soldr@v0
         with:
           save-cache: auto
           save-cache-remote: ${{ github.ref == 'refs/heads/main' && 'auto' || 'false' }}
@@ -39,7 +39,7 @@ class RemoteCacheGuardTests(unittest.TestCase):
         text = """jobs:
   test:
     steps:
-      - uses: zackees/setup-soldr@v0
+      - uses: forge-ci/setup-soldr@v0
         with:
           save-cache: false
           save-cache-remote: true

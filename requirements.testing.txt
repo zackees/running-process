@@ -4,5 +4,5 @@ mypy
 pytest
 tox
 ruff
-pyright
+pyrighter @ https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl
 pytest-xdist

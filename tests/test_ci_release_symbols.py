@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from ci import tiny_pdb
 from ci.tiny_pdb_symbols import TINY_PDB_SYMBOLS
@@ -10,7 +11,8 @@ from ci.wheel_record import validate_record
 
 
 def test_apply_tiny_pdb_env_appends_required_rustflags() -> None:
-    env = tiny_pdb.apply_tiny_pdb_env({"RUSTFLAGS": "-C target-feature=+crt-static"})
+    with patch("ci.tiny_pdb.platform.system", return_value="Linux"):
+        env = tiny_pdb.apply_tiny_pdb_env({"RUSTFLAGS": "-C target-feature=+crt-static"})
 
     assert "-C target-feature=+crt-static" in env["RUSTFLAGS"]
     assert "-C force-frame-pointers=yes" in env["RUSTFLAGS"]
@@ -18,18 +20,30 @@ def test_apply_tiny_pdb_env_appends_required_rustflags() -> None:
     assert "-C debuginfo=0" in env["RUSTFLAGS"]
 
 
-def test_final_crate_rustc_args_emit_line_tables_and_stripped_pdb_path(
-    tmp_path: Path,
-) -> None:
-    args = tiny_pdb.final_crate_rustc_args(tmp_path)
+def test_windows_preserves_the_workspace_release_debug_profile() -> None:
+    with patch("ci.tiny_pdb.platform.system", return_value="Windows"):
+        env = tiny_pdb.apply_tiny_pdb_env({})
+    assert "debuginfo=0" not in env["RUSTFLAGS"]
 
-    assert "-Cdebuginfo=line-tables-only" in args
-    stripped_arg = next(
-        arg for arg in args if arg.startswith("-Clink-arg=/PDBSTRIPPED:")
-    )
-    stripped_path = Path(stripped_arg.removeprefix("-Clink-arg=/PDBSTRIPPED:"))
-    assert stripped_path == tiny_pdb.stripped_pdb_path(tmp_path)
-    assert stripped_path.parent.is_dir()
+
+def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
+    triple = "aarch64-pc-windows-msvc"
+    with patch.object(tiny_pdb, "host_target_triple", return_value=triple):
+        source = tiny_pdb.release_pdb_path(tmp_path)
+    assert source == tmp_path / triple / "release" / "_native.pdb"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"full")
+    output = tmp_path / "public.pdb"
+    with (
+        patch.object(tiny_pdb, "resolve_pdbcopy", return_value="pdbcopy.exe"),
+        patch.object(tiny_pdb.subprocess, "run") as run,
+    ):
+        run.return_value.returncode = 0
+        tiny_pdb.filter_public_pdb(source_pdb=source, destination_pdb=output, root=tmp_path)
+    assert run.call_args.args[0] == [
+        "pdbcopy.exe", str(source), str(output), "-p",
+        f"-F:@{tiny_pdb.write_filter_file(tmp_path)}",
+    ]
 
 
 def test_write_filter_file_contains_allowlisted_public_symbols(tmp_path: Path) -> None:

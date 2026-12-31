@@ -35,16 +35,16 @@
 //!
 //! [`BackendHandle::probe_with_service`]: crate::broker::backend_handle::BackendHandle::probe_with_service
 
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 mod frame_client;
 #[cfg(feature = "client-async")]
 mod frame_client_async;
 mod identity_file;
 mod mux;
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 mod service;
 
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub use frame_client::{FrameClient, FrameClientError};
 #[cfg(feature = "client-async")]
 pub use frame_client_async::AsyncFrameClient;
@@ -53,7 +53,7 @@ pub use identity_file::{
     write_daemon_identity_file,
 };
 pub use mux::{BackendEndpointMux, LegacyClassification, MuxError, MuxPoll};
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub use service::{
     PollingFrameClient, SendError, ServiceError, ServiceReply, ServiceRequest, ServiceServer,
     ServiceSpec, ServiceState,

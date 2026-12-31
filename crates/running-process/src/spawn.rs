@@ -98,7 +98,7 @@ impl EnvironmentPolicy {
     }
 
     /// Encode a resolved policy for either daemon or broker-v2 protobufs.
-    #[cfg(any(feature = "client", test))]
+    #[cfg(any(feature = "broker-client", test))]
     pub(crate) fn wire_value(self) -> Result<i32, &'static str> {
         match self {
             Self::Inherit => Ok(1),
@@ -110,7 +110,7 @@ impl EnvironmentPolicy {
 
     /// Compatibility bit written for servers that predate the wire enum.
     /// `UserBaseline` deliberately degrades to `Clear`, never ambient inherit.
-    #[cfg(any(feature = "client", test))]
+    #[cfg(any(feature = "broker-client", test))]
     pub(crate) fn legacy_clear_fallback(self) -> Result<bool, &'static str> {
         match self {
             Self::Inherit => Ok(false),
@@ -348,7 +348,7 @@ pub fn spawn_daemon_breaking_away_with_env_policy(
 /// This stays crate-private: ordinary callers must retain the sanitized
 /// close-extra-descriptors contract, while the broker launcher receives the
 /// opaque inheritance token only from `InheritableListener::prepare_for_daemon`.
-#[cfg(feature = "client")]
+#[cfg(feature = "broker-client")]
 pub(crate) fn spawn_daemon_with_inheritance(
     command: &mut Command,
     inheritance: running_process_platform_internal::platform::process::DaemonExecInheritance,

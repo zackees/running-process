@@ -1,4 +1,3 @@
-
 //! Windows `NtQueryInformationProcess(ProcessCommandLineInformation)`
 //! implementation. The Info class is undocumented but stable on
 //! Win8.1+ Ã¢â‚¬â€ empirically validated in clud#468 t03.

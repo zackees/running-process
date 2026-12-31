@@ -27,7 +27,7 @@ pub enum PipePathError {
     },
 
     /// Failure to compute the per-user SID hash for a legacy broker pipe.
-    #[cfg(feature = "client")]
+    #[cfg(feature = "broker-client")]
     #[error(transparent)]
     Sid(#[from] crate::broker::lifecycle::sid::SidError),
 }

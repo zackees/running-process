@@ -1,4 +1,3 @@
-
 //! macOS `sysctl(KERN_PROCARGS2)` implementation. Returns the
 //! actual argv the kernel handed to `execve`, fully no-admin for
 //! processes the calling user owns.

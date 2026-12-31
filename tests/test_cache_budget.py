@@ -155,7 +155,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         coverage_cache = next(
             block
             for block in coverage.split("\n      - ")
-            if "uses: zackees/setup-soldr@v0" in block
+            if "uses: forge-ci/setup-soldr@v0" in block
         )
         self.assertIn("cache-key-suffix: ubuntu-24.04-coverage", coverage_cache)
         self.assertIn(
@@ -185,7 +185,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         release_cache_step = next(
             block
             for block in build_workflow.split("\n      - ")
-            if "uses: zackees/setup-soldr@v0" in block
+            if "uses: forge-ci/setup-soldr@v0" in block
         )
         self.assertIn(
             "save-cache: ${{ github.ref == 'refs/heads/main' && "
@@ -272,7 +272,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         cache_step_start = next(
             index
             for index, line in enumerate(lines)
-            if "uses: zackees/setup-soldr@v0" in line
+            if "uses: forge-ci/setup-soldr@v0" in line
         )
         step = "\n".join(lines[cache_step_start : cache_step_start + 8])
         self.assertIn('save-cache: "false"', step)
@@ -508,6 +508,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
             direct_writer = any(
                 marker in text
                 for marker in (
+                    "uses: forge-ci/setup-soldr@",
                     "uses: zackees/setup-soldr@",
                     "uses: actions/cache/save@",
                     "uses: actions/cache@",
@@ -530,6 +531,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
                 any(
                     marker in text
                     for marker in (
+                        "uses: forge-ci/setup-soldr@",
                         "uses: zackees/setup-soldr@",
                         "uses: actions/cache/save@",
                         "uses: actions/cache@",

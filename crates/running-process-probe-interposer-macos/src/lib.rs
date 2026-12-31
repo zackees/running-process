@@ -384,6 +384,10 @@ fn fd_to_path(fd: c_int) -> Option<String> {
 ///
 /// libc-ABI extern "C" fn. Arguments match POSIX `open(2)`. See the
 /// module header for the variadic-mode caveat.
+// nightly-2026-08-15 (the Dylint driver's compiler) denies a non-variadic
+// definition of a symbol std calls; C-variadic definitions are unstable on
+// the stable pin, and `unknown_lints` keeps stable quiet about the name.
+#[allow(unknown_lints, invalid_runtime_symbol_definitions)]
 #[no_mangle]
 pub unsafe extern "C" fn open(path: *const c_char, flags: c_int) -> c_int {
     let real = real_open();

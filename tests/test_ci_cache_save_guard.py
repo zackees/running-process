@@ -26,8 +26,9 @@ class CacheSaveGuardTests(unittest.TestCase):
             self.assertIn("CACHE-025", messages[0])
 
     def test_setup_soldr_default_save_passes(self) -> None:
-        text = "      - uses: zackees/setup-soldr@v0\n        with:\n          cache: true\n"
-        self.assertEqual(check(text), [])
+        for org in ("forge-ci", "zackees"):
+            text = f"      - uses: {org}/setup-soldr@v0\n        with:\n          cache: true\n"
+            self.assertEqual(check(text), [], org)
 
     def test_setup_soldr_main_gated_save_passes(self) -> None:
         for gate in (
@@ -36,19 +37,23 @@ class CacheSaveGuardTests(unittest.TestCase):
             "auto",
         ):
             text = (
-                "      - name: s\n        uses: zackees/setup-soldr@v0\n"
+                "      - name: s\n        uses: forge-ci/setup-soldr@v0\n"
                 f"        with:\n          save-cache: {gate}\n"
             )
             self.assertEqual(check(text), [], gate)
 
     def test_setup_soldr_unconditional_save_fails(self) -> None:
-        text = "      - uses: zackees/setup-soldr@v0\n        with:\n          save-cache: true\n"
-        self.assertEqual(len(check(text)), 1)
+        for org in ("forge-ci", "zackees"):
+            text = (
+                f"      - uses: {org}/setup-soldr@v0\n"
+                "        with:\n          save-cache: true\n"
+            )
+            self.assertEqual(len(check(text)), 1, org)
 
     def test_save_cache_does_not_leak_from_next_step(self) -> None:
         text = (
-            "      - uses: zackees/setup-soldr@v0\n        with:\n          save-cache: true\n"
-            "      - uses: zackees/setup-soldr@v0\n        with:\n          save-cache: false\n"
+            "      - uses: forge-ci/setup-soldr@v0\n        with:\n          save-cache: true\n"
+            "      - uses: forge-ci/setup-soldr@v0\n        with:\n          save-cache: false\n"
         )
         self.assertEqual(len(check(text)), 1)
 
