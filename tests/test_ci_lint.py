@@ -56,6 +56,8 @@ def test_dylint_gate_skips_without_toolchain_and_fails_when_required(monkeypatch
     monkeypatch.delenv(dylint_gate.REQUIRE_ENV, raising=False)
     assert dylint_gate.main() == 0
     assert "skipped" in capsys.readouterr().err
+    assert dylint_gate.main(["--require"]) == 1
+    assert "FAILED" in capsys.readouterr().err
     monkeypatch.setenv(dylint_gate.REQUIRE_ENV, "1")
     assert dylint_gate.main() == 1
     assert "FAILED" in capsys.readouterr().err

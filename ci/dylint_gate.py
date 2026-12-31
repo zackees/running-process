@@ -3,8 +3,10 @@
 CI runs the same two commands in the `dylint` job of `ci-preflight.yml`. Dylint
 needs a pinned nightly with `rustc-dev` plus `cargo-dylint`, which most
 contributors do not have, so a missing toolchain skips with instructions
-instead of failing `./lint`. Set `RUNNING_PROCESS_REQUIRE_DYLINT=1` to make a
-missing toolchain a failure (CI-like local runs).
+instead of failing `./lint`. Pass `--require` or set
+`RUNNING_PROCESS_REQUIRE_DYLINT=1` to make a missing toolchain a failure. The
+`dylint` lane in local-gate.toml passes `--require`: its attestation lets CI
+skip the lint job, so it must never vouch for a skipped run.
 
 This is host Dylint. It is not cross-target: the platform-boundary lint runs
 pre-expansion and sees cfg-inactive OS branches, but the env-literal lint is a
@@ -18,11 +20,13 @@ linker resolver (zackees/soldr#3483); SOLDR_LINKER=default retains dylint-link.
 
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,10 +85,15 @@ def missing_tools() -> list[str]:
     return missing
 
 
-def main() -> int:
+def main(argv: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description="Run both repo-owned Dylint libraries.")
+    parser.add_argument(
+        "--require", action="store_true", help="fail when the Dylint toolchain is missing"
+    )
+    args = parser.parse_args(argv)
     missing = missing_tools()
     if missing:
-        required = os.environ.get(REQUIRE_ENV) == "1"
+        required = args.require or os.environ.get(REQUIRE_ENV) == "1"
         print(
             "dylint: "
             + ("FAILED" if required else "skipped")
@@ -115,4 +124,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
