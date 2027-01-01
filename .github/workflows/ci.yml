@@ -89,7 +89,7 @@ jobs:
   lint:
     needs: [ci-mode]
     name: Lint (soldr lint)
-    if: ${{ !cancelled() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).run_lint }}
+    if: ${{ !cancelled() && needs.ci-mode.result == 'success' && (github.ref == 'refs/heads/main' || fromJSON(needs.ci-mode.outputs.plan).run_lint) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
