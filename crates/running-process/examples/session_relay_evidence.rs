@@ -24,6 +24,10 @@ use tokio::io::{
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::task::{JoinHandle, JoinSet};
 
+use running_process_platform_internal::platform::ipc::endpoint_is_filesystem_backed;
+use running_process_platform_internal::platform::resources::{current_process_usage, ProcessUsage};
+use running_process_platform_internal::SESSION_RELAY_USES_SPLICE;
+
 const TUNED_BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -31,7 +35,6 @@ enum Topology {
     Direct,
     Current,
     Tuned,
-    #[cfg(target_os = "linux")]
     Splice,
 }
 
@@ -41,20 +44,12 @@ impl Topology {
             Self::Direct => "direct",
             Self::Current => "current",
             Self::Tuned => "tuned-64k",
-            #[cfg(target_os = "linux")]
             Self::Splice => "splice",
         }
     }
 
     fn validates_directional_eof(self) -> bool {
-        #[cfg(target_os = "linux")]
-        {
-            matches!(self, Self::Splice)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            false
-        }
+        matches!(self, Self::Splice)
     }
 }
 
@@ -89,12 +84,6 @@ struct Case {
     chunk_bytes: usize,
     bytes_per_direction: usize,
     ping_count: usize,
-}
-
-#[derive(Clone, Copy)]
-struct Usage {
-    cpu_us: u64,
-    context_switches: Option<u64>,
 }
 
 struct Outcome {
@@ -197,37 +186,23 @@ fn parse_topologies() -> io::Result<ParsedArgs> {
     }
 
     let all = || {
-        #[cfg(target_os = "linux")]
-        {
-            vec![
-                Topology::Direct,
-                Topology::Current,
-                Topology::Tuned,
-                Topology::Splice,
-            ]
+        let mut topologies = vec![Topology::Direct, Topology::Current, Topology::Tuned];
+        if SESSION_RELAY_USES_SPLICE {
+            topologies.push(Topology::Splice);
         }
-        #[cfg(not(target_os = "linux"))]
-        {
-            vec![Topology::Direct, Topology::Current, Topology::Tuned]
-        }
+        topologies
     };
     let topologies = match selected.as_deref().unwrap_or("all") {
         "all" => all(),
         "direct" => vec![Topology::Direct],
         "current" => vec![Topology::Current],
         "tuned" | "tuned-64k" => vec![Topology::Tuned],
+        "splice" if SESSION_RELAY_USES_SPLICE => vec![Topology::Splice],
         "splice" => {
-            #[cfg(target_os = "linux")]
-            {
-                vec![Topology::Splice]
-            }
-            #[cfg(not(target_os = "linux"))]
-            {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "splice is Linux-only; buffered current remains the fallback",
-                ));
-            }
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "splice is Linux-only; buffered current remains the fallback",
+            ));
         }
         value => {
             return Err(io::Error::new(
@@ -249,16 +224,13 @@ fn parse_topologies() -> io::Result<ParsedArgs> {
 
 fn endpoint(tag: &str, case_id: u64) -> String {
     let leaf = format!("rp-relay-evidence-{}-{tag}-{case_id}", std::process::id());
-    #[cfg(windows)]
-    {
-        format!(r"\\.\pipe\{leaf}")
-    }
-    #[cfg(unix)]
-    {
+    if endpoint_is_filesystem_backed() {
         std::env::temp_dir()
             .join(format!("{leaf}.sock"))
             .to_string_lossy()
             .into_owned()
+    } else {
+        format!(r"\\.\pipe\{leaf}")
     }
 }
 
@@ -268,12 +240,9 @@ fn name(path: &str) -> io::Result<Name<'_>> {
 }
 
 fn remove_endpoint(path: &str) {
-    #[cfg(unix)]
-    {
+    if endpoint_is_filesystem_backed() {
         let _ = std::fs::remove_file(path);
     }
-    #[cfg(windows)]
-    let _ = path;
 }
 
 fn expected_byte(session: usize, direction: u8, offset: usize) -> u8 {
@@ -537,7 +506,6 @@ async fn run_relay(
             .await?;
             Ok(())
         }
-        #[cfg(target_os = "linux")]
         Topology::Splice => {
             running_process::broker::session_relay::relay_local_socket_session(client, daemon_path)
                 .await
@@ -693,7 +661,7 @@ async fn start_broker_worker(
     Ok(BrokerWorker { child, lines })
 }
 
-async fn finish_broker_worker(worker: &mut BrokerWorker) -> io::Result<(Usage, bool)> {
+async fn finish_broker_worker(worker: &mut BrokerWorker) -> io::Result<(ProcessUsage, bool)> {
     let result = match tokio::time::timeout(Duration::from_secs(2), worker.lines.next_line()).await
     {
         Ok(result) => result?,
@@ -701,7 +669,7 @@ async fn finish_broker_worker(worker: &mut BrokerWorker) -> io::Result<(Usage, b
             let _ = worker.child.start_kill();
             let _ = worker.child.wait().await;
             return Ok((
-                Usage {
+                ProcessUsage {
                     cpu_us: 0,
                     context_switches: None,
                 },
@@ -735,7 +703,7 @@ async fn finish_broker_worker(worker: &mut BrokerWorker) -> io::Result<(Usage, b
         )));
     }
     Ok((
-        Usage {
+        ProcessUsage {
             cpu_us,
             context_switches,
         },
@@ -753,7 +721,6 @@ async fn relay_worker_main(args: &[String]) -> io::Result<()> {
     let topology = match args[0].as_str() {
         "current" => Topology::Current,
         "tuned-64k" => Topology::Tuned,
-        #[cfg(target_os = "linux")]
         "splice" => Topology::Splice,
         value => {
             return Err(io::Error::new(
@@ -770,7 +737,7 @@ async fn relay_worker_main(args: &[String]) -> io::Result<()> {
         .create_tokio()?;
     println!("READY");
     std::io::Write::flush(&mut std::io::stdout())?;
-    let before = process_usage()?;
+    let before = current_process_usage()?;
     let case = Case {
         topology,
         workload: Workload::Stdout,
@@ -780,7 +747,7 @@ async fn relay_worker_main(args: &[String]) -> io::Result<()> {
         ping_count: 0,
     };
     let result = accept_broker(listener, case, args[3].clone()).await;
-    let after = process_usage()?;
+    let after = current_process_usage()?;
     result?;
     let context_switches = after
         .context_switches
@@ -794,7 +761,10 @@ async fn relay_worker_main(args: &[String]) -> io::Result<()> {
     Ok(())
 }
 
-async fn run_case(case: Case, case_id: u64) -> io::Result<(Outcome, Duration, Usage, u64, bool)> {
+async fn run_case(
+    case: Case,
+    case_id: u64,
+) -> io::Result<(Outcome, Duration, ProcessUsage, u64, bool)> {
     let daemon_path = endpoint("daemon", case_id);
     let broker_path = endpoint("broker", case_id);
     remove_endpoint(&daemon_path);
@@ -850,7 +820,7 @@ async fn run_case(case: Case, case_id: u64) -> io::Result<(Outcome, Duration, Us
         finish_broker_worker(worker).await?
     } else {
         (
-            Usage {
+            ProcessUsage {
                 cpu_us: 0,
                 context_switches: None,
             },
@@ -901,65 +871,6 @@ fn sample_peak_rss(keep_sampling: Arc<AtomicBool>, pid: u32) -> u64 {
         peak = peak.max(process.memory());
     }
     peak
-}
-
-#[cfg(unix)]
-fn process_usage() -> io::Result<Usage> {
-    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
-    // SAFETY: getrusage initializes the complete rusage object on success and
-    // the pointer is valid for one writable rusage.
-    if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the successful getrusage call above initialized every field.
-    let usage = unsafe { usage.assume_init() };
-    let timeval_us = |value: libc::timeval| {
-        (value.tv_sec as u64)
-            .saturating_mul(1_000_000)
-            .saturating_add(value.tv_usec as u64)
-    };
-    Ok(Usage {
-        cpu_us: timeval_us(usage.ru_utime).saturating_add(timeval_us(usage.ru_stime)),
-        context_switches: Some((usage.ru_nvcsw as u64).saturating_add(usage.ru_nivcsw as u64)),
-    })
-}
-
-#[cfg(windows)]
-fn process_usage() -> io::Result<Usage> {
-    use std::mem::MaybeUninit;
-    use winapi::shared::minwindef::FILETIME;
-    use winapi::um::processthreadsapi::{GetCurrentProcess, GetProcessTimes};
-
-    let mut creation = MaybeUninit::<FILETIME>::zeroed();
-    let mut exit = MaybeUninit::<FILETIME>::zeroed();
-    let mut kernel = MaybeUninit::<FILETIME>::zeroed();
-    let mut user = MaybeUninit::<FILETIME>::zeroed();
-    // SAFETY: all four FILETIME pointers are valid and writable, and the
-    // pseudo-handle returned by GetCurrentProcess is valid in this process.
-    if unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            creation.as_mut_ptr(),
-            exit.as_mut_ptr(),
-            kernel.as_mut_ptr(),
-            user.as_mut_ptr(),
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    let ticks =
-        |value: FILETIME| ((value.dwHighDateTime as u64) << 32) | value.dwLowDateTime as u64;
-    // SAFETY: GetProcessTimes succeeded and initialized the output FILETIMEs.
-    let kernel = unsafe { kernel.assume_init() };
-    // SAFETY: same successful GetProcessTimes call as above.
-    let user = unsafe { user.assume_init() };
-    Ok(Usage {
-        cpu_us: ticks(kernel).saturating_add(ticks(user)) / 10,
-        // GetProcessTimes exposes CPU time but not context switches. Emit NA
-        // rather than conflating an unavailable counter with a real zero.
-        context_switches: None,
-    })
 }
 
 #[tokio::main(flavor = "multi_thread")]

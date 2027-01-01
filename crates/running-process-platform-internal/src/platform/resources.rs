@@ -10,6 +10,7 @@
 //! Nothing in these signatures names an errno or a Win32 code.
 
 pub use crate::{
+    resources_current_process_usage as current_process_usage,
     resources_fd_exhaustion_error as fd_exhaustion_error,
     resources_inode_capacity as inode_capacity,
     resources_signals_fd_exhaustion as signals_fd_exhaustion,
@@ -27,6 +28,16 @@ pub struct InodeCapacity {
     pub total: u64,
     /// Inodes available to unprivileged users.
     pub free: u64,
+}
+
+/// What the current process has consumed so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcessUsage {
+    /// User plus system CPU time, in microseconds.
+    pub cpu_us: u64,
+    /// Voluntary plus involuntary context switches, where the host counts
+    /// them. `None` is "not reported", which is different from zero.
+    pub context_switches: Option<u64>,
 }
 
 #[cfg(test)]

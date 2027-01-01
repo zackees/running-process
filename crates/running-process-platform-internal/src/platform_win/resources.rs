@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::platform::resources::InodeCapacity;
+use crate::platform::resources::{InodeCapacity, ProcessUsage};
 
 /// WSAEMFILE -- a socket call that could not get a descriptor.
 const WSAEMFILE: i32 = 10024;
@@ -51,6 +51,43 @@ pub fn storage_exhaustion_error() -> io::Error {
 pub fn inode_capacity(path: &Path) -> io::Result<Option<InodeCapacity>> {
     let _ = path;
     Ok(None)
+}
+
+/// CPU time of this process, from `GetProcessTimes`. Windows does not report
+/// context switches through it.
+pub fn current_process_usage() -> io::Result<ProcessUsage> {
+    use std::mem::MaybeUninit;
+    use winapi::shared::minwindef::FILETIME;
+    use winapi::um::processthreadsapi::{GetCurrentProcess, GetProcessTimes};
+
+    let mut creation = MaybeUninit::<FILETIME>::zeroed();
+    let mut exit = MaybeUninit::<FILETIME>::zeroed();
+    let mut kernel = MaybeUninit::<FILETIME>::zeroed();
+    let mut user = MaybeUninit::<FILETIME>::zeroed();
+    // SAFETY: all four FILETIME pointers are valid and writable, and the
+    // pseudo-handle returned by GetCurrentProcess is valid in this process.
+    if unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            creation.as_mut_ptr(),
+            exit.as_mut_ptr(),
+            kernel.as_mut_ptr(),
+            user.as_mut_ptr(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let ticks =
+        |value: FILETIME| ((value.dwHighDateTime as u64) << 32) | value.dwLowDateTime as u64;
+    // SAFETY: GetProcessTimes succeeded and initialized the output FILETIMEs.
+    let kernel = unsafe { kernel.assume_init() };
+    // SAFETY: same successful GetProcessTimes call as above.
+    let user = unsafe { user.assume_init() };
+    Ok(ProcessUsage {
+        cpu_us: ticks(kernel).saturating_add(ticks(user)) / 10,
+        context_switches: None,
+    })
 }
 
 #[cfg(test)]
