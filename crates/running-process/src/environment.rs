@@ -155,13 +155,14 @@ mod materialize_tests {
     /// The baseline is the user's, not this process's.
     #[test]
     fn user_baseline_excludes_process_only_variables() {
-        std::env::set_var("RUNNING_PROCESS_MATERIALIZE_CANARY", "1");
+        const CANARY: &str = "RUNNING_PROCESS_MATERIALIZE_CANARY";
+        std::env::set_var(CANARY, "1");
         let env = materialize_environment(crate::EnvironmentPolicy::UserBaseline, &[]).unwrap();
-        std::env::remove_var("RUNNING_PROCESS_MATERIALIZE_CANARY");
+        std::env::remove_var(CANARY);
         let env = env.expect("UserBaseline always materializes a block");
         assert!(
             !env.iter()
-                .any(|(key, _)| key == "RUNNING_PROCESS_MATERIALIZE_CANARY"),
+                .any(|(key, _)| key == CANARY),
             "a process-local variable must not reach the user baseline"
         );
     }

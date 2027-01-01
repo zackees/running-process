@@ -342,12 +342,13 @@ mod tests {
     /// login baseline -- carrying everything is what `Inherit` is for.
     #[test]
     fn login_environment_does_not_leak_arbitrary_process_vars() {
-        std::env::set_var("RUNNING_PROCESS_BASELINE_CANARY", "1");
+        const CANARY: &str = "RUNNING_PROCESS_BASELINE_CANARY";
+        std::env::set_var(CANARY, "1");
         let env = passwd_login_environment().expect("test user must have a passwd entry");
-        std::env::remove_var("RUNNING_PROCESS_BASELINE_CANARY");
+        std::env::remove_var(CANARY);
         assert!(
             !env.iter()
-                .any(|(key, _)| key == "RUNNING_PROCESS_BASELINE_CANARY"),
+                .any(|(key, _)| key == CANARY),
             "process-local variables must not leak into the login baseline"
         );
     }

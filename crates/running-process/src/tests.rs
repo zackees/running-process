@@ -500,7 +500,7 @@ fn native_process_read_stream_eof_when_stderr_merged() {
 
 #[test]
 fn log_spawned_child_pid_noop_without_env() {
-    std::env::remove_var("RUNNING_PROCESS_CHILD_PID_LOG_PATH");
+    std::env::remove_var(crate::env_vars::CHILD_PID_LOG_PATH.name);
     assert!(log_spawned_child_pid(12345).is_ok());
 }
 
