@@ -5,4 +5,7 @@
 # After a merge or rebase, run it again: a proof is bound to the exact tree.
 set -euo pipefail
 cd "$(dirname "$0")"
+# A fresh clone has no .venv, so the pyrighter lint step would fail and nothing
+# would be attested. This is the sync ./lint and CI run.
+uv sync --frozen --inexact --group dev --no-install-project --python 3.11
 exec uvx --from git+https://github.com/forge-ci/prooft@5e076ea5a698a6cc3bf971579da48833eed7873d prooft --push "$@"
