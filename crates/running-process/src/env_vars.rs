@@ -162,6 +162,12 @@ declare! {
     BROKER_LISTENER_FD => "RUNNING_PROCESS_BROKER_LISTENER_FD",
         EnvKind::Number { zero_selects_default: false }, Owner::Foreign, "the daemon binds its own endpoint",
         "Descriptor of a listening socket the broker already bound and passed.";
+    BROKER_JANITOR => "RUNNING_PROCESS_BROKER_JANITOR",
+        EnvKind::OptOutFlag, Owner::Crate, "the broker runs the janitor",
+        "Set falsy to stop the broker removing retired versions' state.";
+    BROKER_JANITOR_DELAY_SECS => "RUNNING_PROCESS_BROKER_JANITOR_DELAY_SECS",
+        EnvKind::Number { zero_selects_default: true }, Owner::Crate, "five minutes",
+        "Seconds a broker waits before its first janitor pass.";
     BROKER_MAX_INFLIGHT_HANDLERS => "RUNNING_PROCESS_BROKER_MAX_INFLIGHT_HANDLERS",
         EnvKind::Number { zero_selects_default: true }, Owner::Crate, "the built-in concurrency cap",
         "Maximum broker request handlers running at once.";

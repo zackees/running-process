@@ -159,8 +159,9 @@ pub use platform_imp::{
 };
 
 pub use platform_imp::{
-    resources_fd_exhaustion_error, resources_inode_capacity, resources_signals_fd_exhaustion,
-    resources_signals_storage_exhaustion, resources_storage_exhaustion_error,
+    resources_disk_capacity, resources_fd_exhaustion_error, resources_inode_capacity,
+    resources_signals_fd_exhaustion, resources_signals_storage_exhaustion,
+    resources_storage_exhaustion_error,
 };
 
 pub use platform_imp::{

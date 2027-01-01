@@ -3,7 +3,9 @@
 use std::io;
 use std::path::Path;
 
-use crate::platform::resources::InodeCapacity;
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+use crate::platform::resources::{DiskCapacity, InodeCapacity};
 
 /// WSAEMFILE -- a socket call that could not get a descriptor.
 const WSAEMFILE: i32 = 10024;
@@ -44,6 +46,31 @@ pub fn fd_exhaustion_error() -> io::Error {
 /// One error this host would report for storage exhaustion.
 pub fn storage_exhaustion_error() -> io::Error {
     io::Error::from_raw_os_error(ERROR_DISK_FULL)
+}
+
+/// Probe byte capacity for the volume containing the directory `path`.
+pub fn disk_capacity(path: &Path) -> io::Result<DiskCapacity> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut capacity = DiskCapacity {
+        total: 0,
+        available: 0,
+    };
+    // SAFETY: `wide` is NUL-terminated and alive for the call, both outputs
+    // are valid writable `u64`s, and the third output may be null.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut capacity.available,
+            &mut capacity.total,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(capacity)
 }
 
 /// Windows filesystems have no fixed inode table, so there is nothing to

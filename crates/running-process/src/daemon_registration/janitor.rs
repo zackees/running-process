@@ -215,6 +215,22 @@ pub fn run(registry_dir: &Path, options: &JanitorOptions) -> Result<JanitorRepor
     Ok(report)
 }
 
+/// State roots the records of `registry_dir` declare, so a caller can see
+/// how full their filesystems are.
+#[cfg(feature = "broker-client")]
+pub(crate) fn state_roots(registry_dir: &Path) -> Vec<PathBuf> {
+    let registry = Registry::load(registry_dir);
+    let mut roots: Vec<PathBuf> = registry
+        .records
+        .iter()
+        .flat_map(|record| &record.roots)
+        .filter_map(|root| Some(per_version(root).ok()?.1))
+        .collect();
+    roots.sort();
+    roots.dedup();
+    roots
+}
+
 struct Declared {
     root: usize,
     path: PathBuf,
