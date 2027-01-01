@@ -161,8 +161,9 @@ pub use platform_imp::{
 };
 
 pub use platform_imp::{
-    resources_fd_exhaustion_error, resources_inode_capacity, resources_signals_fd_exhaustion,
-    resources_signals_storage_exhaustion, resources_storage_exhaustion_error,
+    resources_current_process_usage, resources_fd_exhaustion_error, resources_inode_capacity,
+    resources_signals_fd_exhaustion, resources_signals_storage_exhaustion,
+    resources_storage_exhaustion_error,
 };
 
 pub use platform_imp::{
@@ -379,6 +380,8 @@ pub use platform_imp::terminal::{
 
 #[cfg(feature = "session-relay")]
 pub use platform_imp::relay_local_socket_session;
+#[cfg(feature = "session-relay")]
+pub use platform_imp::SESSION_RELAY_USES_SPLICE;
 
 /// Apply host-owned setup for the legacy Tokio-command compatibility surface.
 ///

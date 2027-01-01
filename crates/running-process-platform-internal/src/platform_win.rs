@@ -33,6 +33,7 @@ pub(crate) mod autostart;
 #[path = "platform_win/resources.rs"]
 pub(crate) mod resources;
 pub use resources::{
+    current_process_usage as resources_current_process_usage,
     fd_exhaustion_error as resources_fd_exhaustion_error,
     inode_capacity as resources_inode_capacity,
     signals_fd_exhaustion as resources_signals_fd_exhaustion,
@@ -307,6 +308,9 @@ pub use ipc::{
 mod session_relay;
 #[cfg(feature = "session-relay")]
 pub use session_relay::relay_local_socket_session;
+/// Whether the SESSION relay moves bytes with `splice(2)` on this host.
+#[cfg(feature = "session-relay")]
+pub const SESSION_RELAY_USES_SPLICE: bool = false;
 
 #[path = "platform_win/console.rs"]
 mod console;

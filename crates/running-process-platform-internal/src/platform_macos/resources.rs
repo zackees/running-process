@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::platform::resources::InodeCapacity;
+use crate::platform::resources::{InodeCapacity, ProcessUsage};
 
 /// Whether this error means the process or the system is out of descriptors.
 ///
@@ -64,4 +64,25 @@ pub fn inode_capacity(path: &Path) -> io::Result<Option<InodeCapacity>> {
         total: stats.f_files as u64,
         free: stats.f_favail as u64,
     }))
+}
+
+/// CPU time and context switches of this process, from `getrusage`.
+pub fn current_process_usage() -> io::Result<ProcessUsage> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    // SAFETY: getrusage initializes the complete rusage object on success and
+    // the pointer is valid for one writable rusage.
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the successful getrusage call above initialized every field.
+    let usage = unsafe { usage.assume_init() };
+    let timeval_us = |value: libc::timeval| {
+        (value.tv_sec as u64)
+            .saturating_mul(1_000_000)
+            .saturating_add(value.tv_usec as u64)
+    };
+    Ok(ProcessUsage {
+        cpu_us: timeval_us(usage.ru_utime).saturating_add(timeval_us(usage.ru_stime)),
+        context_switches: Some((usage.ru_nvcsw as u64).saturating_add(usage.ru_nivcsw as u64)),
+    })
 }
