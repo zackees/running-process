@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Directory name this product owns beneath each host location.
 const PRODUCT: &str = "running-process";
 
+use prost::encoding::{decode_key, skip_field, DecodeContext};
 use prost::Message;
 use sha2::{Digest, Sha256};
 
@@ -114,7 +115,13 @@ pub fn read_manifest(path: &Path) -> Result<CacheManifest, ManifestError> {
     let bytes = fs::read(path)?;
     let manifest = CacheManifest::decode(bytes.as_slice())?;
     verify_schema(&manifest)?;
-    verify_self_sha256(&manifest)?;
+    // Re-encoding does not reproduce the order of protobuf map entries, so a
+    // record with several labels is checked against the bytes on disk.
+    if let Err(error) = verify_self_sha256(&manifest) {
+        if !seal_matches_stored_bytes(&bytes, &manifest.self_sha256) {
+            return Err(error);
+        }
+    }
     Ok(manifest)
 }
 
@@ -261,6 +268,30 @@ fn verify_self_sha256(manifest: &CacheManifest) -> Result<(), ManifestError> {
         return Err(ManifestError::Corruption);
     }
     Ok(())
+}
+
+/// Field number of `CacheManifest.self_sha256`.
+const SELF_SHA256_TAG: u32 = 102;
+
+/// Whether `seal` is the digest of `stored` with the seal field cut out, which
+/// is what the writer hashed.
+fn seal_matches_stored_bytes(stored: &[u8], seal: &[u8]) -> bool {
+    without_seal(stored).is_some_and(|sealed| Sha256::digest(&sealed).as_slice() == seal)
+}
+
+/// `stored` without its top-level `self_sha256` field, every other byte as is.
+fn without_seal(stored: &[u8]) -> Option<Vec<u8>> {
+    let mut rest = stored;
+    let mut out = Vec::with_capacity(stored.len());
+    while !rest.is_empty() {
+        let field = rest;
+        let (tag, wire_type) = decode_key(&mut rest).ok()?;
+        skip_field(wire_type, tag, &mut rest, DecodeContext::default()).ok()?;
+        if tag != SELF_SHA256_TAG {
+            out.extend_from_slice(&field[..field.len() - rest.len()]);
+        }
+    }
+    Some(out)
 }
 
 fn manifest_matches_host(manifest: &CacheManifest, current_host: &HostIdentity) -> bool {
