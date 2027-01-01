@@ -101,15 +101,16 @@ uv run --no-sync python -m ci guard-kernel-substrate  # resolver dependency cont
 uv run --no-sync python -m ci lint            # what `./lint` wraps
 ```
 
-**CI tiers.** Run `./attest` on a clean commit before pushing. It runs
-`soldr lint --check --cross-dylint --lib --bins` with the workspace nightly
-and amends the commit with tree-bound evidence. A paired client can use the
-Forge worker. PR CI checks the proof against the base policy and fails closed
-on missing or untrusted evidence. A change to a protected CI surface also
-requires a successful manual quick run of CI on that exact branch commit.
-Re-run the PR verification after the manual run passes. Merge groups always run Linux x64 tests
-and reuse lint only with verified proof. Main runs lint and tests. Scheduled
-and full manual runs cover the native matrix, musl, coverage and all features.
+**CI tiers.** Every PR runs the Linux x64 suite and the repository contracts
+(`ci.lint --guards-only`). Lint is `soldr lint --check --cross-dylint --lib
+--bins`: Ruff, Pyrighter, shell checks, rustfmt, and Clippy plus both Dylint
+libraries on all six targets. Attestation is optional. Run `./attest` on a
+clean commit to record tree-bound evidence, and CI skips its lint job when the
+base policy trusts that proof. Without one (including forks and changes to a
+protected CI surface) CI runs the same `soldr lint` itself. Main runs lint and
+tests. Scheduled and full manual runs cover the native matrix, musl, coverage
+and all features. Native output shutdown, independent spawn and fuzz smoke run
+on path-filtered main pushes and by dispatch.
 GitHub requires organization ownership to enable its native merge queue.
 
 **Feature-gated tests on Windows and macOS** (#1083). The quick suite uses

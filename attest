@@ -5,21 +5,4 @@ uv sync --frozen --inexact --group dev --no-install-project --python 3.11
 pin=$(uv run --no-project --python 3.11 python -c 'import tomllib; print(tomllib.load(open("ci.toml", "rb"))["linter"])')
 gate=(uvx --from "git+https://github.com/$pin" ci-lint local-gate run)
 
-# Reuse a warm lint graph without uploading a snapshot. On cold paired
-# clients let Soldr delegate compilation and keep Python checks local.
-home=${SOLDR_HOME:-$HOME/.soldr}
-if [[ ! -v SOLDR_REMOTE_BUILD && ! -d "${CARGO_TARGET_DIR:-target}/lint-targets" &&
-      ( -f "$home/forge-ci-registration" || -f "$home/forge-ci/credential.json" ) ]]; then
-    mkdir -p target
-    log=$(mktemp target/attest.XXXXXXXX)
-    if SOLDR_REMOTE_BUILD=1 "${gate[@]}" "$@" 2>&1 | tee "$log"; then
-        exit 0
-    fi
-    # Older paired workers reject Python metadata as an unknown field.
-    # Only retry that protocol mismatch. Real lint failures stay failures.
-    if ! grep -q 'Forge CI lint session' "$log" || ! grep -Fq "unknown field \`python\`" "$log"; then
-        exit 1
-    fi
-    echo "Forge worker lacks Python lint support. Retrying the complete gate locally." >&2
-fi
 "${gate[@]}" "$@"

@@ -56,12 +56,11 @@ init        = { run = "ci/build_wheel.py init", cache = "none" }
 # ── Flows ────────────────────────────────────────────────────────────────────
 [flow.pr]
 platforms = ["linux-x64"]
-suites    = []
-budget    = { critical-path = "60s" }
+suites    = ["unit", "smoke"]
+budget    = { critical-path = "8m" }
 
 [flow.main]
-platforms = ["linux-x64"]
-suites = ["unit", "smoke"]
+extends = "pr"
 cache   = "write"
 # `pre-prune` is deliberately ABSENT (CACHE-034). It was declared here and on
 # [flow.nightly], but no workflow in this repository ever runs

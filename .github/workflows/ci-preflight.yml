@@ -142,6 +142,14 @@ jobs:
           path: .venv
           key: ${{ steps.venv-cache.outputs.cache-primary-key }}
 
+      # Source contracts that `soldr lint` does not cover, so a lint proof
+      # cannot skip them: they run on every PR, queue, main and nightly run.
+      - name: Repository contracts
+        if: ${{ inputs.label == 'linux-x86' }}
+        env:
+          RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS: ""
+        run: uv run --no-sync python -m ci.lint --guards-only
+
       # THE build. Workspace + all targets + downstream features, debug
       # profile, exactly once. Everything below reuses this target/.
       #

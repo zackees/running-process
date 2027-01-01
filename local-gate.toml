@@ -3,7 +3,7 @@
 run = ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
 verify = "ci.yml:ci-mode"
 verify-exempt = ["cancel-superseded"]
-mode = "enforce"
+mode = "shadow"
 
 [gate.lanes.py-static]
 run = ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
@@ -14,4 +14,4 @@ mode = "enforce"
 skip = ["ci.yml:lint"]
 covered-by = { "ci.yml:lint" = ["py-static"] }
 surfaces = ["ci/**", ".cargo/config.toml", ".github/scripts/**", "lints/**", "dylint.toml", ".config/nextest.toml", "Cargo.lock", "rust-toolchain.toml", "bosn.toml"]
-audit-rate = 0
+audit-rate = 10

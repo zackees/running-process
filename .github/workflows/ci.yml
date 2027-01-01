@@ -57,7 +57,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: read
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
     steps:
@@ -79,36 +78,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: PYTHONPATH=.ci-lint python3 -P -m ci_lint local-gate verify --repo . --trust --github-output
 
-      # A change to the gate itself needs a remote run. Only accept a
-      # completed manual run of this workflow on the exact PR commit, with
-      # both the hosted lint and quick test jobs actually successful.
-      - name: Verify previous branch validation for policy changes
-        id: hosted
-        if: ${{ github.event_name == 'pull_request' && steps.gate.outputs.trust_reason == 'surface-changed' && steps.gate.outputs.attested == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
-          id=$(gh api "$runs?event=workflow_dispatch&head_sha=$HEAD_SHA&status=success" |
-            jq -r --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
-              [.workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo
-                and .event == "workflow_dispatch" and .conclusion == "success")][0].id // empty')
-          if [[ -z "$id" ]]; then
-            echo "::error::The base policy requires a manual quick CI run on $HEAD_SHA. Re-run CI mode after it passes."
-            exit 1
-          fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" |
-            jq -e --arg sha "$HEAD_SHA" '
-              [.jobs[] | select(.head_sha == $sha and .conclusion == "success") | .name]
-              | index("Lint (soldr lint)") != null and index("Linux x64 checks / preflight (linux-x86)") != null'
-          echo "verified=true" >> "$GITHUB_OUTPUT"
-
       - name: Select jobs
         id: plan
         env:
-          HOSTED_VALIDATION: ${{ steps.hosted.outputs.verified }}
           TRUSTED: ${{ steps.gate.outputs.trusted }}
           SKIP_LINT: ${{ steps.gate.outputs.skip_lint }}
           FULL: ${{ inputs.full }}
@@ -169,11 +141,6 @@ jobs:
 
       - name: Sync venv (frozen, no project install)
         run: uv sync --frozen --group dev --no-install-project --python 3.11
-
-      - name: Repository contracts
-        env:
-          RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS: ""
-        run: uv run --no-sync python -m ci.lint --guards-only
 
       - name: Lint all declared targets and Python
         run: soldr lint --check --cross-dylint --lib --bins

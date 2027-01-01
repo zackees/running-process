@@ -14,14 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CiPlanTests(unittest.TestCase):
-    def decision(
-        self,
-        event: str,
-        trusted: str = "true",
-        skip: str = "true",
-        full: str = "",
-        hosted: str = "",
-    ):
+    def decision(self, event: str, trusted: str = "true", skip: str = "true", full: str = ""):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "outputs"
             with patch.dict(
@@ -32,27 +25,25 @@ class CiPlanTests(unittest.TestCase):
                 TRUSTED=trusted,
                 SKIP_LINT=skip,
                 FULL=full,
-                HOSTED_VALIDATION=hosted,
             ):
                 runpy.run_path(str(ROOT / ".github/scripts/ci_plan.py"), run_name="__main__")
             result = json.loads(output.read_text().removeprefix("plan="))
             self.assertTrue(all(type(value) is bool for value in result.values()))
             return {key for key, enabled in result.items() if enabled}
 
-    def test_verified_pull_request_has_no_hosted_work(self):
-        self.assertEqual(self.decision("pull_request", full="true"), set())
+    def test_verified_pull_request_skips_only_lint(self):
+        # A lint proof never stands in for tests: there is no merge queue.
+        self.assertEqual(self.decision("pull_request", full="true"), {"quick"})
 
-    def test_incomplete_proof_cannot_admit_a_pr(self):
-        for trust, skip in (("", "true"), ("true", "false"), ("true", ""), ("false", "true")):
-            with self.assertRaises(ValueError):
-                self.decision("pull_request", trust, skip)
+    def test_unproven_pull_request_runs_hosted_lint_instead_of_failing(self):
+        # GATE-003: attestation is optional, including for forks.
+        for trust, skip in (("", ""), ("true", "false"), ("true", ""), ("false", "true")):
+            self.assertEqual(self.decision("pull_request", trust, skip), {"quick", "run_lint"})
 
-    def test_hosted_policy_validation_is_pr_only(self):
-        self.assertEqual(self.decision("pull_request", "false", "false", hosted="true"), set())
-        self.assertEqual(
-            self.decision("merge_group", "false", "false", hosted="true"),
-            {"queue", "quick", "run_lint"},
-        )
+    def test_repository_contracts_run_even_when_lint_is_proven(self):
+        # `soldr lint` does not cover these guards, so a lint proof cannot either.
+        workflow = (ROOT / ".github/workflows/ci-preflight.yml").read_text(encoding="utf-8")
+        self.assertIn("ci.lint --guards-only", workflow)
 
     def test_queue_always_tests_and_only_reuses_verified_lint(self):
         self.assertEqual(self.decision("merge_group"), {"queue", "quick"})
