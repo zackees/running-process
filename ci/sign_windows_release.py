@@ -53,7 +53,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 JSIGN_VERSION = "7.6"
-JSIGN_URL = f"https://github.com/ebourg/jsign/releases/download/{JSIGN_VERSION}/jsign-{JSIGN_VERSION}.jar"
+JSIGN_URL = (
+    f"https://github.com/ebourg/jsign/releases/download/{JSIGN_VERSION}/jsign-{JSIGN_VERSION}.jar"
+)
 JSIGN_SHA256 = "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5"
 DEFAULT_JSIGN_DIR = Path("target/jsign")
 RECORD_SUFFIX = ".dist-info/RECORD"
@@ -248,9 +250,7 @@ def is_wheel(path: Path) -> bool:
 
 
 def record_name(names: list[str]) -> str:
-    records = [
-        name for name in names if name.endswith(RECORD_SUFFIX) and name.count("/") == 1
-    ]
+    records = [name for name in names if name.endswith(RECORD_SUFFIX) and name.count("/") == 1]
     if len(records) != 1:
         raise SigningError(f"expected exactly one .dist-info/RECORD, found {records}")
     return records[0]
@@ -292,9 +292,7 @@ def write_archive(
     partial = archive_path.with_name(archive_path.name + ".partial")
     with zipfile.ZipFile(partial, "w") as archive:
         for info in infos:
-            archive.writestr(
-                info, members[info.filename], compress_type=info.compress_type
-            )
+            archive.writestr(info, members[info.filename], compress_type=info.compress_type)
     partial.replace(archive_path)
 
 
@@ -314,8 +312,7 @@ def verify_archive(archive_path: Path, publisher: str) -> None:
             failures.append("  RECORD does not match the wheel's bytes")
     if failures:
         raise SigningError(
-            f"{archive_path.name} is not a signed release archive:\n"
-            + "\n".join(failures)
+            f"{archive_path.name} is not a signed release archive:\n" + "\n".join(failures)
         )
 
 
@@ -344,9 +341,7 @@ def sign_archives(jar: Path, config: SigningConfig, archives: list[Path]) -> Non
                 path.write_bytes(members[name])
                 files.append(path)
                 slots.append((members, name, path))
-        print(
-            f"jsign: signing {len(files)} file(s) with {config.account}/{config.profile}"
-        )
+        print(f"jsign: signing {len(files)} file(s) with {config.account}/{config.profile}")
         subprocess.run(jsign_command(jar, config, files), env=env, check=True)
         for members, name, path in slots:
             members[name] = path.read_bytes()
@@ -389,17 +384,16 @@ def check_archive(archive_path: Path) -> None:
                 failures.append(f"  {name}: {status}")
     if failures:
         raise SigningError(
-            "Windows binaries without a Valid Authenticode signature:\n"
-            + "\n".join(failures)
+            "Windows binaries without a Valid Authenticode signature:\n" + "\n".join(failures)
         )
     print(f"Authenticode Valid: {len(names)} Windows PE file(s) in {archive_path.name}")
 
 
 def is_windows_archive(path: Path) -> bool:
     name = path.name
-    return (
-        name.endswith(".whl") and ("-win_amd64" in name or "-win_arm64" in name)
-    ) or (name.endswith(".zip") and "-pc-windows-" in name)
+    return (name.endswith(".whl") and ("-win_amd64" in name or "-win_arm64" in name)) or (
+        name.endswith(".zip") and "-pc-windows-" in name
+    )
 
 
 def resolve_archives(patterns: list[str]) -> list[Path]:
@@ -412,9 +406,7 @@ def resolve_archives(patterns: list[str]) -> list[Path]:
         for match in matches:
             path = Path(match)
             if not is_windows_archive(path):
-                raise SigningError(
-                    f"not a Windows wheel or windows-msvc zip: {path.name}"
-                )
+                raise SigningError(f"not a Windows wheel or windows-msvc zip: {path.name}")
             if path not in archives:
                 archives.append(path)
     return archives
@@ -423,9 +415,7 @@ def resolve_archives(patterns: list[str]) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("mode", choices=("sign", "verify", "check"))
-    parser.add_argument(
-        "archives", nargs="+", help="paths or globs of Windows wheels/zips"
-    )
+    parser.add_argument("archives", nargs="+", help="paths or globs of Windows wheels/zips")
     parser.add_argument("--jsign-dir", type=Path, default=DEFAULT_JSIGN_DIR)
     args = parser.parse_args(argv)
 

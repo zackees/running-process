@@ -126,26 +126,18 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         ]
 
         self.assertEqual(
-            [
-                int(cache["id"])
-                for cache in candidates
-                if cache_budget.is_retired_cache(cache)
-            ],
+            [int(cache["id"]) for cache in candidates if cache_budget.is_retired_cache(cache)],
             list(range(1, 4)) + list(range(7, 19)) + [21, 22],
         )
 
     def test_high_volume_lanes_keep_registry_only_under_new_namespaces(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        windows = (root / ".github/workflows/ci-windows.yml").read_text(
-            encoding="utf-8"
-        )
+        windows = (root / ".github/workflows/ci-windows.yml").read_text(encoding="utf-8")
         arm_job = re.search(r"(?ms)^  arm:.*?(?=^  \w+:|\Z)", windows)
         self.assertIsNotNone(arm_job)
         self.assertIn("cache-key-suffix: registry", arm_job.group())
 
-        preflight = (root / ".github/workflows/ci-preflight.yml").read_text(
-            encoding="utf-8"
-        )
+        preflight = (root / ".github/workflows/ci-preflight.yml").read_text(encoding="utf-8")
         self.assertIn(
             "cache-key-suffix: ${{ inputs.label }}-${{ inputs.cache-key-suffix }}",
             preflight,
@@ -171,17 +163,14 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         )
         self.assertFalse(
             any(
-                prefix.endswith("registry-preflight-")
-                or prefix.endswith("registry-coverage-")
+                prefix.endswith("registry-preflight-") or prefix.endswith("registry-coverage-")
                 for prefix in cache_budget.RETIRED_CACHE_PREFIXES
             )
         )
 
     def test_release_target_caches_are_restore_only(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        build_workflow = (root / ".github/workflows/_build.yml").read_text(
-            encoding="utf-8"
-        )
+        build_workflow = (root / ".github/workflows/_build.yml").read_text(encoding="utf-8")
         release_cache_step = next(
             block
             for block in build_workflow.split("\n      - ")
@@ -193,9 +182,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
             release_cache_step,
         )
 
-        release_workflow = (root / ".github/workflows/auto-release.yml").read_text(
-            encoding="utf-8"
-        )
+        release_workflow = (root / ".github/workflows/auto-release.yml").read_text(encoding="utf-8")
         binary_cache_step = next(
             block
             for block in release_workflow.split("\n      - ")
@@ -204,9 +191,9 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         self.assertIn('save-cache: "false"', binary_cache_step)
 
     def test_release_cache_tradeoff_is_documented(self) -> None:
-        doc = (
-            Path(__file__).resolve().parents[1] / "docs" / "cache-budget.md"
-        ).read_text(encoding="utf-8")
+        doc = (Path(__file__).resolve().parents[1] / "docs" / "cache-budget.md").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("release", doc.lower())
         self.assertIn("cold", doc.lower())
         self.assertIn("4,078,226,358", doc)
@@ -233,9 +220,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         }
         self.assertEqual(retired_release_build_labels, release_build_labels)
 
-        build_binaries = re.search(
-            r"(?ms)^  build-binaries:.*?(?=^  [\w-]+:|\Z)", release_workflow
-        )
+        build_binaries = re.search(r"(?ms)^  build-binaries:.*?(?=^  [\w-]+:|\Z)", release_workflow)
         self.assertIsNotNone(build_binaries)
         targets = set(
             re.findall(
@@ -245,9 +230,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
             )
         )
         retired_targets = {
-            prefix.removeprefix("v0-rust-release-binaries-").removesuffix(
-                "-build-binaries-"
-            )
+            prefix.removeprefix("v0-rust-release-binaries-").removesuffix("-build-binaries-")
             for prefix in cache_budget.RELEASE_BINARY_CACHE_PREFIXES
         }
         self.assertEqual(retired_targets, targets)
@@ -263,16 +246,11 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
     def test_restore_only_all_features_cache_step(self) -> None:
         workflow = (
-            Path(__file__).resolve().parents[1]
-            / ".github"
-            / "workflows"
-            / "ci-all-features.yml"
+            Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci-all-features.yml"
         )
         lines = workflow.read_text(encoding="utf-8").splitlines()
         cache_step_start = next(
-            index
-            for index, line in enumerate(lines)
-            if "uses: forge-ci/setup-soldr@v0" in line
+            index for index, line in enumerate(lines) if "uses: forge-ci/setup-soldr@v0" in line
         )
         step = "\n".join(lines[cache_step_start : cache_step_start + 8])
         self.assertIn('save-cache: "false"', step)
@@ -341,14 +319,10 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
             def delete_cache(self, cache_id: int) -> None:
                 self.deleted.append(cache_id)
-                self.caches = [
-                    cache for cache in self.caches if int(cache["id"]) != cache_id
-                ]
+                self.caches = [cache for cache in self.caches if int(cache["id"]) != cache_id]
 
         api = FakeAPI()
-        budget = cache_budget.enforce_budget(
-            api, sleep=lambda _seconds: None, attempts=2
-        )
+        budget = cache_budget.enforce_budget(api, sleep=lambda _seconds: None, attempts=2)
 
         self.assertEqual(api.deleted, [1, 2, 3, 5, 6, 7, 8])
         self.assertEqual([int(cache["id"]) for cache in api.caches], [4, 9, 10])
@@ -369,9 +343,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
             def delete_cache(self, cache_id: int) -> None:
                 self.deleted.append(cache_id)
-                self.caches = [
-                    cache for cache in self.caches if int(cache["id"]) != cache_id
-                ]
+                self.caches = [cache for cache in self.caches if int(cache["id"]) != cache_id]
 
         api = FakeAPI()
         first_phase = cache_budget.retire_disabled_caches(api)
@@ -379,9 +351,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
         # A scheduled run that started before the barrier can repopulate the
         # same retired family after the early pass; final enforcement catches it.
-        api.caches.append(
-            entry(2, "v0-rust-macos-arm-all-features-all-features-recreated")
-        )
+        api.caches.append(entry(2, "v0-rust-macos-arm-all-features-all-features-recreated"))
         second_phase = cache_budget.retire_disabled_caches(api)
 
         self.assertEqual([int(cache["id"]) for cache in second_phase], [2])
@@ -411,14 +381,10 @@ class CacheBudgetPolicyTests(unittest.TestCase):
                 return cache_budget.listed_bytes(self.caches)
 
             def delete_cache(self, cache_id: int) -> None:
-                self.caches = [
-                    cache for cache in self.caches if int(cache["id"]) != cache_id
-                ]
+                self.caches = [cache for cache in self.caches if int(cache["id"]) != cache_id]
 
         with self.assertRaisesRegex(RuntimeError, "repository cache budget exceeded"):
-            cache_budget.enforce_budget(
-                FakeAPI(), sleep=lambda _seconds: None, attempts=2
-            )
+            cache_budget.enforce_budget(FakeAPI(), sleep=lambda _seconds: None, attempts=2)
 
     def test_enforcer_waits_for_usage_and_listing_to_converge(self) -> None:
         class FakeAPI:
@@ -450,10 +416,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
     def test_budget_workflow_is_nightly_only_and_permission_scoped(self) -> None:
         workflow = (
-            Path(__file__).resolve().parents[1]
-            / ".github"
-            / "workflows"
-            / "cache-budget.yml"
+            Path(__file__).resolve().parents[1] / ".github" / "workflows" / "cache-budget.yml"
         )
         text = workflow.read_text(encoding="utf-8")
         self.assertIn("on:\n  workflow_call", text)
@@ -467,11 +430,11 @@ class CacheBudgetPolicyTests(unittest.TestCase):
         self.assertIn("GITHUB_REF: ${{ github.ref }}", text)
         self.assertIn("GITHUB_SHA: ${{ github.sha }}", text)
         self.assertIn("GITHUB_RUN_ID: ${{ github.run_id }}", text)
-        ci = (
-            Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
-        ).read_text(encoding="utf-8")
-        self.assertIn("needs: [linux-full, macos, windows, coverage, all-features]", ci)
-        self.assertIn("!cancelled() && github.event_name == 'schedule'", ci)
+        ci = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("needs: [ci-mode, linux-full, macos, windows, coverage, all-features]", ci)
+        self.assertIn("fromJSON(needs.ci-mode.outputs.plan).maintenance", ci)
         self.assertIn("uses: ./.github/workflows/cache-budget.yml", ci)
         self.assertNotIn("github.event_name == 'push'", ci)
 
@@ -484,10 +447,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
 
     def test_writer_barrier_leaves_runner_timeout_headroom(self) -> None:
         workflow = (
-            Path(__file__).resolve().parents[1]
-            / ".github"
-            / "workflows"
-            / "cache-budget.yml"
+            Path(__file__).resolve().parents[1] / ".github" / "workflows" / "cache-budget.yml"
         )
         text = workflow.read_text(encoding="utf-8")
         timeout = re.search(r"^    timeout-minutes:\s*(\d+)$", text, re.MULTILINE)
@@ -552,9 +512,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
                 self.sha_calls += 1
                 return "abc123"
 
-            def active_main_writer_runs(
-                self, *, exclude_run_id: int
-            ) -> list[Mapping[str, Any]]:
+            def active_main_writer_runs(self, *, exclude_run_id: int) -> list[Mapping[str, Any]]:
                 self.assert_run_id = exclude_run_id
                 self.active_calls += 1
                 return [writer] if self.active_calls == 1 else []
@@ -585,9 +543,7 @@ class CacheBudgetPolicyTests(unittest.TestCase):
             def main_sha(self) -> str:
                 return "newer-sha"
 
-            def active_main_writer_runs(
-                self, *, exclude_run_id: int
-            ) -> list[Mapping[str, Any]]:
+            def active_main_writer_runs(self, *, exclude_run_id: int) -> list[Mapping[str, Any]]:
                 raise AssertionError("must check the main SHA before querying runs")
 
         with self.assertRaisesRegex(RuntimeError, "main advanced"):
@@ -689,11 +645,13 @@ class CacheBudgetPolicyTests(unittest.TestCase):
                 cache_budget,
                 "enforce_budget",
                 side_effect=lambda _api, **kwargs: (
-                    calls.append("enforce")
-                    if kwargs == {"expected_sha": "abc123"}
-                    else self.fail(f"unexpected enforcement args: {kwargs}")
-                )
-                or 0,
+                    (
+                        calls.append("enforce")
+                        if kwargs == {"expected_sha": "abc123"}
+                        else self.fail(f"unexpected enforcement args: {kwargs}")
+                    )
+                    or 0
+                ),
             ),
         ):
             self.assertEqual(cache_budget.main(), 0)

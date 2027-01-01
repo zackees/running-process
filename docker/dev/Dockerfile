@@ -49,11 +49,11 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
 
 # Install Soldr outside the mounted Cargo and Rustup volumes, so the
 # managed command remains available when those volumes are attached.
-RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin uv tool install "soldr==0.9.41"
+RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin uv tool install "soldr==0.9.70"
 
 # Seed the toolchain matching rust-toolchain.toml into the image. New named
 # volumes inherit these files on their first mount.
-RUN soldr rustup default 1.95.0 \
+RUN soldr rustup default nightly-2026-11-13 \
  && soldr rustup component add clippy rustfmt
 
 # Set the dev paths explicitly so future base-image migrations don't

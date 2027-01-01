@@ -190,10 +190,7 @@ ALLOWED_RUST_COMMAND_NEW = {
     # Linux trace coverage owns fixed `/bin/sh` fixtures so it can attach the
     # native tracer to a real process and verify stdout/stderr/exit delivery.
     # The commands contain no user input and are bounded by the test timeout.
-    Path(
-        "crates/running-process-platform-internal/src/tests/"
-        "platform_linux_trace_coverage.rs"
-    ),
+    Path("crates/running-process-platform-internal/src/tests/platform_linux_trace_coverage.rs"),
     # Linux platform coverage executes only fixed `/bin/true` and `/bin/sh`
     # fixtures after applying the selected platform configuration. The live
     # children prove pre-exec process-group, owner-death, and signal behavior;
@@ -206,7 +203,6 @@ ALLOWED_RUST_COMMAND_NEW = {
     # Fixed shell fixtures exercise the Python binding's real descendant-tree
     # discovery and bounded termination paths. No caller input reaches them.
     Path("crates/running-process-py/src/tests/process_tree.rs"),
-
     # Supervised services: `PollingFrameClient` builds the caller-declared
     # service command and launches it only through `spawn::spawn_daemon`,
     # the sanitized detached-daemon layer, under the per-service spawn lock.
@@ -257,10 +253,7 @@ ALLOWED_RUST_SPAWN = {
     # Linux-only native-tracer regression fixtures. These are fixed `/bin/sh`
     # child processes used to exercise the ptrace boundary, not product spawn
     # paths; see the matching Command::new allowlist entry above.
-    Path(
-        "crates/running-process-platform-internal/src/tests/"
-        "platform_linux_trace_coverage.rs"
-    ),
+    Path("crates/running-process-platform-internal/src/tests/platform_linux_trace_coverage.rs"),
     # Linux platform coverage executes only fixed `/bin/true` and `/bin/sh`
     # fixtures after applying the reviewed pre-exec and signal configuration.
     # No caller input reaches either command.
@@ -290,9 +283,7 @@ ALLOWED_RUST_SPAWN = {
     # #1013 Windows descendant lifecycle delivery: this is an in-process
     # thread that drains Job Object IOCP notifications and emits typed
     # Started/Exited events. It never starts a child process.
-    Path(
-        "crates/running-process-platform-internal/src/platform_win_descendants.rs"
-    ),
+    Path("crates/running-process-platform-internal/src/platform_win_descendants.rs"),
     # #636 crash capture sampler: `thread::Builder::spawn` starts an
     # in-process thread that refreshes the preallocated, bounded all-thread
     # snapshot consumed by the native crash callback. It never starts a

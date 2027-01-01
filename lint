@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-uv sync --refresh --no-editable
-exec uv run --no-editable -m ci.lint "$@"
+uv sync --frozen --inexact --group dev --no-install-project --python 3.11
+soldr lint --check --cross-dylint --lib --bins "$@"
+export RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS=""
+exec uv run --no-sync python -m ci.lint --guards-only

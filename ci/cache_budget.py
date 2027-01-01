@@ -91,11 +91,7 @@ def is_retired_cache(cache: Mapping[str, Any]) -> bool:
     """Select only explicitly disabled cache families on main."""
     ref = cache.get("ref")
     key = cache.get("key")
-    return (
-        ref == MAIN_REF
-        and isinstance(key, str)
-        and key.startswith(RETIRED_CACHE_PREFIXES)
-    )
+    return ref == MAIN_REF and isinstance(key, str) and key.startswith(RETIRED_CACHE_PREFIXES)
 
 
 def listed_bytes(caches: list[Mapping[str, Any]]) -> int:
@@ -166,24 +162,18 @@ class GitHubCacheAPI:
         payload = self._request("/git/ref/heads/main")
         return str(payload["object"]["sha"])
 
-    def active_main_writer_runs(
-        self, *, exclude_run_id: int
-    ) -> list[Mapping[str, Any]]:
+    def active_main_writer_runs(self, *, exclude_run_id: int) -> list[Mapping[str, Any]]:
         runs: list[Mapping[str, Any]] = []
         for status in ACTIVE_RUN_STATUSES:
             page = 1
             while True:
                 payload = self._request(
-                    "/actions/runs?branch=main&per_page=100"
-                    f"&status={status}&page={page}"
+                    f"/actions/runs?branch=main&per_page=100&status={status}&page={page}"
                 )
                 page_runs = payload.get("workflow_runs", [])
                 for run in page_runs:
                     run_status = run.get("status")
-                    if (
-                        run_status
-                        not in set(ACTIVE_RUN_STATUSES) | KNOWN_TERMINAL_RUN_STATUSES
-                    ):
+                    if run_status not in set(ACTIVE_RUN_STATUSES) | KNOWN_TERMINAL_RUN_STATUSES:
                         raise RuntimeError(
                             f"unknown workflow run status from GitHub API: {run_status!r}"
                         )
@@ -236,9 +226,7 @@ def wait_for_main_writers(
         if attempt < attempts:
             sleep(quiet_interval)
 
-    raise RuntimeError(
-        f"main cache writers did not settle after {attempts} barrier snapshots"
-    )
+    raise RuntimeError(f"main cache writers did not settle after {attempts} barrier snapshots")
 
 
 def retire_disabled_caches(
@@ -310,9 +298,7 @@ def enforce_budget(
         if attempt < attempts:
             sleep(interval)
 
-    raise RuntimeError(
-        "cache inventory did not converge below budget within " f"{attempts} snapshots"
-    )
+    raise RuntimeError(f"cache inventory did not converge below budget within {attempts} snapshots")
 
 
 def main() -> int:

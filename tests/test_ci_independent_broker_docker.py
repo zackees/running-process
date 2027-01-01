@@ -92,9 +92,7 @@ class DockerBrokerStageTests(unittest.TestCase):
             stage.artifacts("no compiler artifacts")
 
     def test_container_has_private_limits_and_only_readonly_binary_mounts(self):
-        command = stage.container_command(
-            "fixture-owned", Path("/test"), Path("/launcher")
-        )
+        command = stage.container_command("fixture-owned", Path("/test"), Path("/launcher"))
         self.assertIn("--rm", command)
         for flag, value in [
             ("--name", "fixture-owned"),
@@ -105,9 +103,7 @@ class DockerBrokerStageTests(unittest.TestCase):
             ("--entrypoint", "/fixture/test"),
         ]:
             self.assertEqual(command[command.index(flag) + 1], value)
-        mounts = [
-            command[i + 1] for i, value in enumerate(command) if value == "--mount"
-        ]
+        mounts = [command[i + 1] for i, value in enumerate(command) if value == "--mount"]
         self.assertEqual(len(mounts), 2)
         self.assertTrue(all(mount.endswith(",readonly") for mount in mounts))
         self.assertFalse(any("/sys/fs/cgroup" in mount for mount in mounts))

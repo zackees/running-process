@@ -44,16 +44,12 @@ def feature_members(manifest: Mapping[str, object], feature: str) -> set[str] | 
     if not isinstance(features, Mapping):
         return None
     members = features.get(feature)
-    if not isinstance(members, list) or not all(
-        isinstance(member, str) for member in members
-    ):
+    if not isinstance(members, list) or not all(isinstance(member, str) for member in members):
         return None
     return set(members)
 
 
-def dependency(
-    manifest: Mapping[str, object], name: str
-) -> Mapping[str, object] | None:
+def dependency(manifest: Mapping[str, object], name: str) -> Mapping[str, object] | None:
     dependencies = manifest.get("dependencies")
     if not isinstance(dependencies, Mapping):
         return None
@@ -152,9 +148,7 @@ def require_feature(
         return
     missing = sorted(members - selected)
     if missing:
-        failures.append(
-            f"{label}: feature `{feature}` must compose {', '.join(missing)}"
-        )
+        failures.append(f"{label}: feature `{feature}` must compose {', '.join(missing)}")
 
 
 def check_manifests(
@@ -264,9 +258,7 @@ def check_manifests(
     )
 
     if 'include!(concat!(env!("OUT_DIR")' in table:
-        failures.append(
-            "ConPTY hash table must be checked-in source, not OUT_DIR output"
-        )
+        failures.append("ConPTY hash table must be checked-in source, not OUT_DIR output")
     for constant in ("EXPECTED_X64", "EXPECTED_ARM64", "EXPECTED_X86", "EXPECTED_ARM"):
         if constant not in table:
             failures.append(f"ConPTY hash table is missing {constant}")

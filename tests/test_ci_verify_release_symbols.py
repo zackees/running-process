@@ -34,9 +34,7 @@ def _write_release_wheel(tmp_path: Path, *, pdb_bytes: bytes = b"x" * 733_184) -
 
 
 def _fake_publics_text(*symbols: str) -> str:
-    return "\n".join(
-        f"pub {index}: `{symbol}`" for index, symbol in enumerate(symbols, start=1)
-    )
+    return "\n".join(f"pub {index}: `{symbol}`" for index, symbol in enumerate(symbols, start=1))
 
 
 def test_wheel_native_entries_reads_packaged_artifacts(tmp_path: Path) -> None:
@@ -46,10 +44,7 @@ def test_wheel_native_entries_reads_packaged_artifacts(tmp_path: Path) -> None:
 
     assert entries["pyd_entry"] == "running_process/_native.cp313-win_amd64.pyd"
     assert entries["pdb_entry"] == "running_process/_native.cp313-win_amd64.pdb"
-    assert (
-        entries["manifest_entry"]
-        == "running_process/_native.cp313-win_amd64.tiny-pdb.json"
-    )
+    assert entries["manifest_entry"] == "running_process/_native.cp313-win_amd64.tiny-pdb.json"
     assert entries["pdb_size"] == 733_184
 
 
@@ -93,9 +88,7 @@ def test_verify_release_artifact_fails_low_water(tmp_path: Path, monkeypatch) ->
         "_resolve_llvm_pdbutil",
         lambda explicit=None: "llvm-pdbutil",
     )
-    monkeypatch.setattr(
-        verify_release_symbols, "_run_pdbutil", lambda *args, **kwargs: ""
-    )
+    monkeypatch.setattr(verify_release_symbols, "_run_pdbutil", lambda *args, **kwargs: "")
 
     with pytest.raises(RuntimeError, match="too small"):
         verify_release_symbols.verify_release_artifact(wheel)
@@ -202,10 +195,7 @@ def test_verify_release_artifact_rejects_stale_wheel_record(tmp_path: Path) -> N
                 [
                     "running_process/_native.cp313-win_amd64.pyd,sha256=stale,9",
                     "running_process/_native.cp313-win_amd64.pdb,sha256=stale,733184",
-                    (
-                        "running_process/_native.cp313-win_amd64.tiny-pdb.json,"
-                        "sha256=stale,2"
-                    ),
+                    ("running_process/_native.cp313-win_amd64.tiny-pdb.json,sha256=stale,2"),
                     f"{record_entry},,",
                 ]
             ),

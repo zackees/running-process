@@ -88,9 +88,7 @@ async def expect_from_reader(
         try:
             chunk = await read_chunk(window)
         except EOFError as error:
-            raise EOFError(
-                f"Stream ended before pattern matched: {pattern!r}"
-            ) from error
+            raise EOFError(f"Stream ended before pattern matched: {pattern!r}") from error
 
         if chunk:
             buffer += chunk.decode(encoding, errors="replace")

@@ -46,13 +46,7 @@ def expected_platform_default_dir() -> Path:
             raise RuntimeError("APPDATA must be set on Windows runners")
         return Path(appdata) / "running-process" / "services"
     if sys.platform == "darwin":
-        return (
-            Path.home()
-            / "Library"
-            / "Application Support"
-            / "running-process"
-            / "services"
-        )
+        return Path.home() / "Library" / "Application Support" / "running-process" / "services"
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg) if xdg else Path.home() / ".config"
     return base / "running-process" / "services"
@@ -73,8 +67,7 @@ def run_cli(
         sys.stderr.write(result.stdout)
         sys.stderr.write(result.stderr)
         raise RuntimeError(
-            f"{binary.name} {' '.join(args)} exited {result.returncode}, "
-            f"expected {expect_code}"
+            f"{binary.name} {' '.join(args)} exited {result.returncode}, expected {expect_code}"
         )
     return result
 
@@ -100,14 +93,11 @@ def assert_config_reports_platform_default(binary: Path, expected_dir: Path) -> 
     entry = config["values"]["paths"]["service_definition_dir"]
     if entry["source"] != "platform-default":
         raise RuntimeError(
-            f"service_definition_dir source is {entry['source']!r}, "
-            "expected 'platform-default'"
+            f"service_definition_dir source is {entry['source']!r}, expected 'platform-default'"
         )
     reported = Path(entry["value"])
     if reported != expected_dir:
-        raise RuntimeError(
-            f"service_definition_dir is {reported}, expected {expected_dir}"
-        )
+        raise RuntimeError(f"service_definition_dir is {reported}, expected {expected_dir}")
     if sys.platform == "win32":
         suffix = r"\AppData\Roaming\running-process\services"
         if not str(reported).endswith(suffix):
@@ -135,8 +125,7 @@ def install_proof_definition(binary: Path, expected_dir: Path) -> Path:
     payload = json.loads(result.stdout)
     if payload["dir_source"] != "platform-default":
         raise RuntimeError(
-            f"install dir_source is {payload['dir_source']!r}, "
-            "expected 'platform-default'"
+            f"install dir_source is {payload['dir_source']!r}, expected 'platform-default'"
         )
     written = Path(payload["path"])
     if written.parent != expected_dir:
@@ -173,8 +162,7 @@ def assert_doctor_fails_world_writable(binary: Path, service_dir: Path) -> None:
         status = doctor_check_status(report, "servicedef:dir")
         if status != "FAIL":
             raise RuntimeError(
-                f"doctor servicedef:dir is {status} on a world-writable dir, "
-                "expected FAIL"
+                f"doctor servicedef:dir is {status} on a world-writable dir, expected FAIL"
             )
         print("doctor: world-writable dir correctly FAILs servicedef:dir")
     finally:
@@ -188,9 +176,7 @@ def find_default_binary() -> Path:
     explicit target triple and land in `target/<triple>/debug/`.
     """
     name = (
-        "running-process-broker-v1.exe"
-        if sys.platform == "win32"
-        else "running-process-broker-v1"
+        "running-process-broker-v1.exe" if sys.platform == "win32" else "running-process-broker-v1"
     )
     candidates = [ROOT / "target" / "debug" / name]
     candidates.extend(sorted((ROOT / "target").glob(f"*/debug/{name}")))
@@ -217,8 +203,7 @@ def main() -> int:
 
     if os.environ.get(ENV_OVERRIDE) is not None:
         raise RuntimeError(
-            f"{ENV_OVERRIDE} must be unset: this proof exercises the "
-            "platform-default directory"
+            f"{ENV_OVERRIDE} must be unset: this proof exercises the platform-default directory"
         )
 
     expected_dir = expected_platform_default_dir()

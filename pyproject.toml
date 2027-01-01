@@ -32,7 +32,7 @@ dev = [
     # No `[zig]` extra: zig is a competing cross-compile toolchain and is
     # banned by ci/cross_compiler_guard.py. Old-glibc wheels come from the
     # manylinux2014 container instead.
-    "maturin>=1.7,<2",
+    "maturin>=1.15,<2",
     "pytest>=8.0.0",
     "pytest-cov>=6.0.0",
     # pytest-timeout enforces the per-test wall-clock kill configured in
@@ -101,7 +101,7 @@ external = ["KBI001", "KBI002"]
 ignore = ["src/running_process/broker_v2/broker_v1_envelope_pb2.py"]
 typeCheckingMode = "basic"
 pythonVersion = "3.11"
-include = ["src", "tests", "ci"]
+include = ["src", "tests", "ci", ".github/scripts"]
 extraPaths = ["src"]
 reportMissingModuleSource = "none"
 

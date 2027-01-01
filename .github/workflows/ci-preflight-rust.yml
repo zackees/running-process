@@ -100,7 +100,7 @@ jobs:
           linker: platform-default
 
       - name: Install ${{ inputs.target }} standard library
-        run: bash ci/install_rust_target.sh ${{ inputs.target }} 1.95.0
+        run: bash ci/install_rust_target.sh ${{ inputs.target }} nightly-2026-11-13
 
       - name: cargo build --target ${{ inputs.target }}
         run: soldr cargo build --workspace --exclude running-process-py --all-targets --features ${{ inputs.features }} --target ${{ inputs.target }}
@@ -131,9 +131,11 @@ jobs:
           prebuild-deps: none
           linker: platform-default
       - name: Install ${{ inputs.target }} standard library
-        run: bash ci/install_rust_target.sh ${{ inputs.target }} 1.95.0
-      - name: cargo clippy --target ${{ inputs.target }}
-        run: soldr cargo clippy --workspace --exclude running-process-py --all-targets --features ${{ inputs.features }} --target ${{ inputs.target }} -- -D warnings
+        run: bash ci/install_rust_target.sh ${{ inputs.target }} nightly-2026-11-13
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --group dev --no-install-project --python 3.11
+      - name: Lint musl feature graph
+        run: soldr lint --check --target ${{ inputs.target }} --workspace --exclude running-process-py --all-targets --features ${{ inputs.features }}
 
   unit-test:
     name: unit-test (${{ inputs.label }})
@@ -162,7 +164,7 @@ jobs:
           prebuild-deps: none
           linker: platform-default
       - name: Install ${{ inputs.target }} standard library
-        run: bash ci/install_rust_target.sh ${{ inputs.target }} 1.95.0
+        run: bash ci/install_rust_target.sh ${{ inputs.target }} nightly-2026-11-13
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
         with:
@@ -223,7 +225,7 @@ jobs:
           prebuild-deps: none
           linker: platform-default
       - name: Install ${{ inputs.target }} standard library
-        run: bash ci/install_rust_target.sh ${{ inputs.target }} 1.95.0
+        run: bash ci/install_rust_target.sh ${{ inputs.target }} nightly-2026-11-13
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
         with:

@@ -40,7 +40,7 @@ struct SymbolizationPermit;
 impl SymbolizationPermit {
     fn try_acquire() -> Option<Self> {
         ACTIVE_SYMBOLIZATIONS
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
                 (active < MAX_CONCURRENT_SYMBOLIZATIONS).then_some(active + 1)
             })
             .ok()

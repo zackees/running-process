@@ -2,11 +2,11 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled]
+    types: [opened, reopened, synchronize]
   push:
     branches: [main]
-  # GEN-022 (forge-ci/ci.yml#405/#432): main merges through a merge queue,
-  # which validates the exact merge commit with the quick lane.
+  # GEN-022 (forge-ci/ci.yml#405/#432): validate exact merge commits
+  # when a GitHub merge queue is available.
   merge_group:
     types: [checks_requested]
   schedule:
@@ -22,12 +22,8 @@ on:
 permissions:
   contents: read
 
-# A label event runs only the lanes that label adds (see each job's `if:`), in
-# its own group, so it no longer cancels and restarts the push run for the same
-# SHA. Before this, 82 of 115 cancelled PR runs in a week (2026-09-25..10-02)
-# were a ci-mac/ci-windows/ci-full label restarting an identical quick run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && format('-label-{0}', github.event.label.name) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -53,18 +49,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m ci.cancel_superseded
 
-  # Read the exact PR head and the base's trust policy. Client-side
-  # attestation is optional (mode = "shadow"): valid `Ci-Attestation:`
-  # trailers skip `lint`, while unattested PRs run `lint` cleanly in CI.
-  # All test and perf jobs always run in CI (GATE-019).
+  # ci-plan: .github/scripts/ci_plan.py::CiPlan
   ci-mode:
     name: CI mode
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      attested: ${{ steps.gate.outputs.attested }}
-      trusted: ${{ steps.gate.outputs.trusted }}
-      skip_lint: ${{ steps.gate.outputs.skip_lint }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -74,34 +68,36 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 659f0684647f41a63c6f91b02477453d83527f8d
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
       - name: Local gate attestation
         id: gate
-        run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: PYTHONPATH=.ci-lint python3 -P -m ci_lint local-gate verify --repo . --trust --github-output
 
-  # Consolidated host lint job (GATE-016 / RUST-034): runs `soldr lint rust
-  # --check --cross-dylint` (Clippy + env-literal Dylint across all 6 shipped
-  # targets from Linux), `cargo fmt --all -- --check`, the platform-boundary
-  # Dylint, both Dylint fixture suites, and `ci.lint --no-rust` (Python guards,
-  # contracts, Ruff, KBI checker) in one job instead of duplicating lint/dylint
-  # across every platform lane. Attested PRs skip this job; unattested PRs and
-  # default-branch pushes run it cleanly.
+      - name: Select jobs
+        id: plan
+        env:
+          TRUSTED: ${{ steps.gate.outputs.trusted }}
+          SKIP_LINT: ${{ steps.gate.outputs.skip_lint }}
+          FULL: ${{ inputs.full }}
+        run: python3 -I .github/scripts/ci_plan.py
+
   lint:
     needs: [ci-mode]
     name: Lint (soldr lint)
-    if: ${{ !cancelled() && needs.ci-mode.outputs.skip_lint != 'true' && github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+    if: ${{ !cancelled() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).run_lint }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       SOLDR_DYLINT_DRIVER_FALLBACK: "off"
-      SOLDR_LINKER: "default"
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -133,7 +129,7 @@ jobs:
           s3-endpoint: sfo3.digitaloceanspaces.com
           job-status: ${{ job.status }}
           save-cache: auto
-          save-cache-remote: ${{ github.ref == 'refs/heads/main' && 'auto' || 'false' }}
+          save-cache-remote: ${{ fromJSON(needs.ci-mode.outputs.plan).save_remote && 'auto' || 'false' }}
           cache-key-suffix: lint
           cargo-registry-cache: false
           prebuild-deps: none
@@ -146,62 +142,69 @@ jobs:
       - name: Sync venv (frozen, no project install)
         run: uv sync --frozen --group dev --no-install-project --python 3.11
 
-      - name: Host lint lane (soldr lint + Python guards)
+      - name: Lint all declared targets and Python
+        run: soldr lint --check --cross-dylint --lib --bins
+
+      - name: Test lint fixtures with the prepared driver
         env:
-          RUNNING_PROCESS_LINT_COMMAND_TIMEOUT_SECONDS: ""
-        run: uv run --no-sync --python 3.11 python ci/local_gate.py --lane lint
+          CARGO_BIN: cargo
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/dylint-fixtures
+        run: |
+          export DYLINT_HOME="${SOLDR_HOME:-$HOME/.soldr}/dylint"
+          (cd lints/running-process-env-literal && soldr cargo +nightly-2026-11-13-x86_64-unknown-linux-gnu test --locked)
+          (cd lints/running-process-platform-boundary && soldr cargo +nightly-2026-11-13-x86_64-unknown-linux-gnu test --locked)
 
   linux-quick:
     needs: [ci-mode]
     name: Linux x64 checks
-    if: ${{ github.event_name != 'schedule' && !(github.event_name == 'workflow_dispatch' && inputs.full) && !(github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-full') || !((github.event.action != 'labeled' || github.event.label.name == 'ci-integration') && github.event.action != 'unlabeled'))) }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).quick }}
     uses: ./.github/workflows/ci-preflight.yml
     secrets: inherit
     with:
       os: ubuntu-24.04
       label: linux-x86
       rustdoc: false
-      integration-test: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-integration') }}
+      integration-test: false
 
   linux-full:
     needs: [ci-mode]
     name: Linux full matrix
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full') && (github.event.action != 'labeled' || github.event.label.name == 'ci-full') && github.event.action != 'unlabeled') }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
     uses: ./.github/workflows/ci-linux.yml
     secrets: inherit
 
   macos:
     needs: [ci-mode]
     name: macOS tests
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-mac') || contains(github.event.pull_request.labels.*.name, 'ci-full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci-mac' || github.event.label.name == 'ci-full') && github.event.action != 'unlabeled') }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
     uses: ./.github/workflows/ci-macos.yml
     secrets: inherit
 
   windows:
     needs: [ci-mode]
     name: Windows tests
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-windows') || contains(github.event.pull_request.labels.*.name, 'ci-full')) && (github.event.action != 'labeled' || github.event.label.name == 'ci-windows' || github.event.label.name == 'ci-full') && github.event.action != 'unlabeled') }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
     uses: ./.github/workflows/ci-windows.yml
     secrets: inherit
 
   coverage:
     needs: [ci-mode]
     name: Linux coverage
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full') && (github.event.action != 'labeled' || github.event.label.name == 'ci-full') && github.event.action != 'unlabeled') }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
     uses: ./.github/workflows/coverage.yml
     secrets: inherit
 
   all-features:
     needs: [ci-mode]
     name: Windows and macOS all-features tests
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-full') && (github.event.action != 'labeled' || github.event.label.name == 'ci-full') && github.event.action != 'unlabeled') }}
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
     uses: ./.github/workflows/ci-all-features.yml
     secrets: inherit
 
   cache-budget:
     name: Cache budget maintenance
-    needs: [linux-full, macos, windows, coverage, all-features]
-    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    needs: [ci-mode, linux-full, macos, windows, coverage, all-features]
+    if: ${{ !cancelled() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).maintenance }}
     permissions:
       actions: write
       contents: read
@@ -217,7 +220,7 @@ jobs:
   queue-cache-janitor:
     name: End-of-queue cache janitor
     needs: [cancel-superseded, ci-mode, lint, linux-quick, linux-full, macos, windows, coverage, all-features, cache-budget]
-    if: ${{ always() && github.event_name == 'merge_group' }}
+    if: ${{ always() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).queue }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
@@ -234,7 +237,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 659f0684647f41a63c6f91b02477453d83527f8d
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false

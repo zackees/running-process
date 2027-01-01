@@ -61,9 +61,7 @@ STAGES: dict[str, str] = {
 
 def _usage() -> str:
     width = max(len(name) for name in STAGES)
-    lines = [
-        f"  {name.ljust(width)}  {module}" for name, module in sorted(STAGES.items())
-    ]
+    lines = [f"  {name.ljust(width)}  {module}" for name, module in sorted(STAGES.items())]
     return "usage: python -m ci <stage> [args...]\n\nstages:\n" + "\n".join(lines)
 
 

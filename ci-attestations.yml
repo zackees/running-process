@@ -1,26 +1,40 @@
-# Client-optional lint-only attestation policy (GATE-010/016/019/020).
-# All test, integration, coverage, and perf jobs always run in CI (GATE-019).
-# Valid `Ci-Attestation:` commit trailers skip `ci.yml:lint`; unattested PRs
-# run `ci.yml:lint` cleanly on CI runners.
 version: 1
-
 lanes:
-  rust:
-    stage: lint
-    run: soldr
   py-static:
     stage: lint
-    run: [uv, run, --no-project, --python, "3.11", python, ci/local_gate.py, --lane, py-static]
-
+    run: ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
 gates:
-  rust/all/lint: {lane: rust}
+  rust/all/lint: {lane: py-static}
   python/all/pyrighter: {lane: py-static}
   python/all/ruff-check: {lane: py-static}
   python/all/ruff-format: {lane: py-static}
-
+  rust/x86_64-unknown-linux-gnu/clippy: {lane: py-static}
+  rust/x86_64-unknown-linux-gnu/dylint: {lane: py-static}
+  rust/aarch64-unknown-linux-gnu/clippy: {lane: py-static}
+  rust/aarch64-unknown-linux-gnu/dylint: {lane: py-static}
+  rust/x86_64-pc-windows-msvc/clippy: {lane: py-static}
+  rust/x86_64-pc-windows-msvc/dylint: {lane: py-static}
+  rust/aarch64-pc-windows-msvc/clippy: {lane: py-static}
+  rust/aarch64-pc-windows-msvc/dylint: {lane: py-static}
+  rust/aarch64-apple-darwin/clippy: {lane: py-static}
+  rust/aarch64-apple-darwin/dylint: {lane: py-static}
+  rust/x86_64-apple-darwin/clippy: {lane: py-static}
+  rust/x86_64-apple-darwin/dylint: {lane: py-static}
 jobs:
   ci.yml:lint:
     - rust/all/lint
     - python/all/pyrighter
     - python/all/ruff-check
     - python/all/ruff-format
+    - rust/x86_64-unknown-linux-gnu/clippy
+    - rust/x86_64-unknown-linux-gnu/dylint
+    - rust/aarch64-unknown-linux-gnu/clippy
+    - rust/aarch64-unknown-linux-gnu/dylint
+    - rust/x86_64-pc-windows-msvc/clippy
+    - rust/x86_64-pc-windows-msvc/dylint
+    - rust/aarch64-pc-windows-msvc/clippy
+    - rust/aarch64-pc-windows-msvc/dylint
+    - rust/aarch64-apple-darwin/clippy
+    - rust/aarch64-apple-darwin/dylint
+    - rust/x86_64-apple-darwin/clippy
+    - rust/x86_64-apple-darwin/dylint

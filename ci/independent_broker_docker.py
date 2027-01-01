@@ -38,9 +38,7 @@ def artifacts(output: str) -> tuple[Path, Path]:
     try:
         return found["independent_broker_docker"], found["running-process-launcher"]
     except KeyError as error:
-        raise ValueError(
-            "build did not report both broker fixture executables"
-        ) from error
+        raise ValueError("build did not report both broker fixture executables") from error
 
 
 def container_command(name: str, test: Path, launcher: Path) -> list[str]:
@@ -96,7 +94,6 @@ def build_fixture(target: str) -> tuple[Path, Path]:
     build = subprocess.run(
         [
             "soldr",
-            "--no-cache",
             "build",
             "-p",
             "running-process",
@@ -156,13 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     if sys.platform != "linux":
         raise SystemExit("requires a Linux host")
     if args.run_only and args.target:
-        parser.error(
-            "--run-only verifies native architecture and does not accept --target"
-        )
+        parser.error("--run-only verifies native architecture and does not accept --target")
     if args.run_only:
-        test, launcher = (args.run_only / "test").resolve(), (
-            args.run_only / "launcher"
-        ).resolve()
+        test, launcher = (args.run_only / "test").resolve(), (args.run_only / "launcher").resolve()
     else:
         if not shutil.which("soldr"):
             raise SystemExit("building requires soldr")

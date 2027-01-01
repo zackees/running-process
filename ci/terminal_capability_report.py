@@ -15,9 +15,7 @@ def main(argv: list[str]) -> int:
 
     export_dir = Path(argv[1])
     files = sorted(
-        path
-        for path in export_dir.glob("*.json")
-        if path.name != "capability-aggregate.json"
+        path for path in export_dir.glob("*.json") if path.name != "capability-aggregate.json"
     )
     if not files:
         print(f"no terminal capability JSON files found in {export_dir}", file=sys.stderr)

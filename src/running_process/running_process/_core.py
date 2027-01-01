@@ -146,9 +146,7 @@ class RunningProcess:
         self.arm_idle_timeout_on_submit = bool(arm_idle_timeout_on_submit)
         self._allows_child_ctrl_c_interruption = bool(allows_child_ctrl_c_interruption)
         self._process_watches = list(process_watches or ())
-        self._process_watch_by_label = {
-            watch.label: watch for watch in self._process_watches
-        }
+        self._process_watch_by_label = {watch.label: watch for watch in self._process_watches}
         if len(self._process_watch_by_label) != len(self._process_watches):
             raise ValueError("process watch labels must be unique")
         self.process_observation_policy = ObservationPolicy(process_observation)
@@ -161,9 +159,7 @@ class RunningProcess:
             if self._process_watches:
                 raise ValueError("process_watches are not yet supported with use_pty=True")
             if address_space_limit_bytes is not None:
-                raise ValueError(
-                    "address_space_limit_bytes is not yet supported with use_pty=True"
-                )
+                raise ValueError("address_space_limit_bytes is not yet supported with use_pty=True")
             self.capture = bool(capture) if capture is not None else False
             if stdin not in (None, PIPE):
                 raise ValueError("use_pty=True only supports stdin=None or PIPE")
@@ -223,9 +219,7 @@ class RunningProcess:
                 if self._process_watches:
                     raise ProcessObservationUnavailableError(str(error)) from error
                 raise
-        self._output_formatter: OutputFormatter = (
-            output_formatter or NullOutputFormatter()
-        )
+        self._output_formatter: OutputFormatter = output_formatter or NullOutputFormatter()
         self._on_complete: Callable[[], None] | None = on_complete
         self._start_time: float | None = None
         self._end_time: float | None = None
@@ -294,20 +288,14 @@ class RunningProcess:
 
     def _format(self, line: EchoValue) -> EchoValue:
         if isinstance(line, str):
-            return sanitize_for_encoding(
-                self._output_formatter.transform(line), self.encoding
-            )
+            return sanitize_for_encoding(self._output_formatter.transform(line), self.encoding)
         return line
 
     def _create_process_info(self) -> ProcessInfo:
         return ProcessInfo(
             pid=self.pid or 0,
             command=self.command,
-            duration=(
-                (time.time() - self._start_time)
-                if self._start_time is not None
-                else 0.0
-            ),
+            duration=((time.time() - self._start_time) if self._start_time is not None else 0.0),
         )
 
     def get_command_str(self) -> str:
@@ -328,9 +316,7 @@ class RunningProcess:
         if self.on_timeout is not None:
             self.on_timeout(self._create_process_info())
         self.kill()
-        raise TimeoutError(
-            f"Process timed out after {timeout} seconds: {self.get_command_str()}"
-        )
+        raise TimeoutError(f"Process timed out after {timeout} seconds: {self.get_command_str()}")
 
     def get_next_line(self, timeout: float | None = None) -> EchoValue | EndOfStream:
         if self._pty_process is not None:
@@ -347,9 +333,7 @@ class RunningProcess:
             raise TimeoutError("No combined output available before timeout")
         return EOS
 
-    def get_next_stdout_line(
-        self, timeout: float | None = None
-    ) -> EchoValue | EndOfStream:
+    def get_next_stdout_line(self, timeout: float | None = None) -> EchoValue | EndOfStream:
         if self._pty_process is not None:
             if not self.capture:
                 raise NotImplementedError("PTY stdout reads require capture=True")
@@ -361,9 +345,7 @@ class RunningProcess:
             raise TimeoutError("No stdout available before timeout")
         return EOS
 
-    def get_next_stderr_line(
-        self, timeout: float | None = None
-    ) -> EchoValue | EndOfStream:
+    def get_next_stderr_line(self, timeout: float | None = None) -> EchoValue | EndOfStream:
         if self._pty_process is not None:
             if not self.capture:
                 raise NotImplementedError("PTY stderr reads require capture=True")
@@ -399,12 +381,8 @@ class RunningProcess:
         if self._pty_process is not None:
             if not self.capture:
                 return []
-            return [
-                ("stdout", self._format(line)) for line in self._pty_process.drain()
-            ]
-        return [
-            (stream, self._format(line)) for stream, line in self._proc.drain_combined()
-        ]
+            return [("stdout", self._format(line)) for line in self._pty_process.drain()]
+        return [(stream, self._format(line)) for stream, line in self._proc.drain_combined()]
 
     def has_pending_output(self) -> bool:
         if self._pty_process is not None:
@@ -428,11 +406,7 @@ class RunningProcess:
         return self._proc.has_pending_stream("stderr")
 
     def poll(self) -> int | None:
-        result = (
-            self._pty_process.poll()
-            if self._pty_process is not None
-            else self._proc.poll()
-        )
+        result = self._pty_process.poll() if self._pty_process is not None else self._proc.poll()
         if result is not None and self._end_time is None:
             self._end_time = time.time()
             RunningProcessManagerSingleton.unregister(self)
@@ -447,17 +421,13 @@ class RunningProcess:
     @property
     def idle_timeout_enabled(self) -> bool:
         if self._pty_process is None:
-            raise AttributeError(
-                "idle_timeout_enabled is only available for PTY-backed processes"
-            )
+            raise AttributeError("idle_timeout_enabled is only available for PTY-backed processes")
         return self._pty_process.idle_timeout_enabled
 
     @idle_timeout_enabled.setter
     def idle_timeout_enabled(self, enabled: bool) -> None:
         if self._pty_process is None:
-            raise AttributeError(
-                "idle_timeout_enabled is only available for PTY-backed processes"
-            )
+            raise AttributeError("idle_timeout_enabled is only available for PTY-backed processes")
         self._pty_process.idle_timeout_enabled = enabled
 
     @property
@@ -668,17 +638,11 @@ class RunningProcess:
 
     @property
     def pid(self) -> int | None:
-        return (
-            self._pty_process.pid if self._pty_process is not None else self._proc.pid
-        )
+        return self._pty_process.pid if self._pty_process is not None else self._proc.pid
 
     @property
     def returncode(self) -> int | None:
-        return (
-            self._pty_process.poll()
-            if self._pty_process is not None
-            else self._proc.returncode
-        )
+        return self._pty_process.poll() if self._pty_process is not None else self._proc.returncode
 
     def close(self) -> None:
         if self._pty_process is not None:
@@ -787,9 +751,7 @@ class RunningProcess:
     def line_iter(self, timeout: float | None) -> _RunningProcessLineIterator:
         return _RunningProcessLineIterator(self, timeout)
 
-    def stream_iter(
-        self, timeout: float | None = None
-    ) -> _RunningProcessOutputIterator:
+    def stream_iter(self, timeout: float | None = None) -> _RunningProcessOutputIterator:
         return _RunningProcessOutputIterator(self, timeout)
 
     def __iter__(self) -> _RunningProcessOutputIterator:
@@ -799,9 +761,7 @@ class RunningProcess:
         if self._pty_process is not None:
             self._pty_process.write(data, submit=submit)
             return
-        payload = (
-            data.encode(self.encoding, self.errors) if isinstance(data, str) else data
-        )
+        payload = data.encode(self.encoding, self.errors) if isinstance(data, str) else data
         self._proc.write_stdin(payload)
 
     def submit(self, data: str | bytes = "\n") -> None:

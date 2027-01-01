@@ -174,9 +174,7 @@ def sample_once(loop: asyncio.AbstractEventLoop | None = None) -> list[TaskSampl
         stack = task_stack(task)
         if not stack:
             continue
-        samples.append(
-            TaskSample(name=_task_name(task), stack=stack, pending=True)
-        )
+        samples.append(TaskSample(name=_task_name(task), stack=stack, pending=True))
     return samples
 
 

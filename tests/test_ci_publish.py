@@ -85,9 +85,7 @@ def test_download_artifacts_scopes_each_run_to_expected_artifact(
         target_dir.mkdir(parents=True, exist_ok=True)
         if pattern == "wheels-linux-x86":
             (target_dir / "running_process-3.0.3.tar.gz").write_text("sdist", encoding="utf-8")
-        (target_dir / f"running_process-3.0.3-{pattern}.whl").write_text(
-            "wheel", encoding="utf-8"
-        )
+        (target_dir / f"running_process-3.0.3-{pattern}.whl").write_text("wheel", encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(module, "run", fake_run)

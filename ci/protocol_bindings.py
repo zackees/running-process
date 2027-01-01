@@ -55,7 +55,7 @@ def generate(directory: Path) -> None:
             "soldr",
             "rustup",
             "run",
-            "nightly-2026-08-15",
+            "nightly-2026-11-13",
             "cargo",
             "rustc",
             "--locked",

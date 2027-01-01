@@ -76,9 +76,7 @@ def test_invalid_utf8_replaced_by_default_for_running_process() -> None:
 
 def test_crlf_is_normalized_but_bare_cr_is_preserved() -> None:
     script = (
-        "import sys; "
-        "sys.stdout.buffer.write(b'first\\r\\nsecond\\rthird\\n'); "
-        "sys.stdout.flush()"
+        "import sys; sys.stdout.buffer.write(b'first\\r\\nsecond\\rthird\\n'); sys.stdout.flush()"
     )
     process = RunningProcess([sys.executable, "-c", script], stderr=PIPE)
     process.wait()
@@ -182,9 +180,7 @@ def test_line_iter_uses_combined_stream() -> None:
 
 
 def test_get_next_line_non_blocking_returns_none_without_output() -> None:
-    process = RunningProcess(
-        [sys.executable, "-c", "import time; time.sleep(0.2); print('late')"]
-    )
+    process = RunningProcess([sys.executable, "-c", "import time; time.sleep(0.2); print('late')"])
     assert process.get_next_line_non_blocking() is None
     process.wait()
 

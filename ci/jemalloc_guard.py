@@ -25,9 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Tokens that mean "jemalloc is involved here". `heap_v2` and `jeprof` are
 # jemalloc's dump format; `MALLOC_CONF` / `_RJEM_` are how its profiler is
 # switched on; `tikv-jemalloc` is the crate family.
-PATTERN = re.compile(
-    r"jemalloc|jeprof|MALLOC_CONF|_RJEM_|heap_v2|tikv-jemalloc", re.IGNORECASE
-)
+PATTERN = re.compile(r"jemalloc|jeprof|MALLOC_CONF|_RJEM_|heap_v2|tikv-jemalloc", re.IGNORECASE)
 
 # Extensions worth scanning. Deliberately excludes Cargo.lock: it is generated,
 # and its jemalloc entries disappear on their own once the manifests stop

@@ -72,7 +72,7 @@ jobs:
       # The coverage lane passes cargo-llvm-cov's instrumentation wrapper
       # through Soldr using SOLDR_RUSTC_WRAPPER.
       - name: Install llvm-tools-preview
-        run: soldr rustup component add llvm-tools-preview --toolchain 1.95.0
+        run: soldr rustup component add llvm-tools-preview --toolchain nightly-2026-11-13
 
       - name: Sync
         run: uv sync --frozen --group dev --no-install-project --python 3.11 -v

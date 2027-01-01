@@ -50,9 +50,7 @@ def wait_for_idle(
         idle_detector = process._registered_idle_detector
     timing, idle_reached, predicate = _compile_idle_detector(idle_detector)
     if timing is None or (idle_reached is None and predicate is None):
-        code = process.wait(
-            timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit
-        )
+        code = process.wait(timeout=timeout, raise_on_abnormal_exit=raise_on_abnormal_exit)
         return IdleWaitResult(
             returncode=code,
             idle_detected=False,
@@ -76,9 +74,7 @@ def wait_for_idle(
     deadline = start + timeout if timeout is not None else None
     state = _IdleRuntimeState(last_reset_at=start, stable_since=None)
     idle_timeout_enabled = process.idle_timeout_enabled
-    idle_process_cfg = (
-        idle_detector.process if isinstance(idle_detector, IdleDetection) else None
-    )
+    idle_process_cfg = idle_detector.process if isinstance(idle_detector, IdleDetection) else None
     start_trigger = (
         idle_detector.pty.start_trigger
         if isinstance(idle_detector, IdleDetection) and idle_detector.pty is not None
@@ -201,8 +197,7 @@ def wait_for_idle(
                 if handled and (
                     idle_timeout_enabled
                     and state.stable_since is not None
-                    and max(0.0, sample_now - state.last_reset_at)
-                    >= timing.timeout_seconds
+                    and max(0.0, sample_now - state.last_reset_at) >= timing.timeout_seconds
                 ):
                     return IdleWaitResult(
                         returncode=process.poll(),
@@ -236,19 +231,11 @@ def wait_for_idle(
 
             code = current.returncode
             if code is not None:
-                process._drain_native_until_eof(
-                    timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS
-                )
+                process._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
                 process._finalize("exit")
-                process._exit_status = classify_exit_status(
-                    code, KEYBOARD_INTERRUPT_EXIT_CODES
-                )
+                process._exit_status = classify_exit_status(code, KEYBOARD_INTERRUPT_EXIT_CODES)
                 interrupted = code in KEYBOARD_INTERRUPT_EXIT_CODES
-                if (
-                    raise_on_abnormal_exit
-                    and process._exit_status.abnormal
-                    and not interrupted
-                ):
+                if raise_on_abnormal_exit and process._exit_status.abnormal and not interrupted:
                     raise ProcessAbnormalExit(process._exit_status)
                 return IdleWaitResult(
                     returncode=code,
@@ -321,16 +308,14 @@ def wait_for_idle_native(
         initial_idle_for,
     )
     _start_native_exit_watcher(process)
-    idle_detected, reason, idle_for_seconds, returncode = (
-        process._native_idle_detector.wait(timeout=timeout)
+    idle_detected, reason, idle_for_seconds, returncode = process._native_idle_detector.wait(
+        timeout=timeout
     )
     process._native_idle_detector = None
     if returncode is not None:
         process._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
         process._finalize("exit")
-        process._exit_status = classify_exit_status(
-            returncode, KEYBOARD_INTERRUPT_EXIT_CODES
-        )
+        process._exit_status = classify_exit_status(returncode, KEYBOARD_INTERRUPT_EXIT_CODES)
     return IdleWaitResult(
         returncode=returncode,
         idle_detected=idle_detected,

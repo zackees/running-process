@@ -42,9 +42,7 @@ class InteractiveProcess:
         self.nice = normalize_nice(nice)
         self.launch_spec = interactive_launch_spec(resolved_mode)
         self.restore_terminal = (
-            self.launch_spec.restore_terminal
-            if restore_terminal is None
-            else restore_terminal
+            self.launch_spec.restore_terminal if restore_terminal is None else restore_terminal
         )
         self._proc: NativeProcess | None = None
         self._end_time: float | None = None

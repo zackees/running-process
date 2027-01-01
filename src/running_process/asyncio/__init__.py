@@ -213,9 +213,7 @@ class AsyncRunningProcess:
                 process_observation=process_observation,
             )
         else:
-            self._native = _NativeAsyncRunningProcess(
-                program, list(args), create_process_group
-            )
+            self._native = _NativeAsyncRunningProcess(program, list(args), create_process_group)
 
     @staticmethod
     def process_observation_capabilities() -> ProcessObservationCapabilities:
@@ -360,9 +358,7 @@ class AsyncRunningProcess:
         assert self._native is not None
         return await self._native.kill_tree(timeout)
 
-    async def expect(
-        self, pattern: ExpectPattern, *, timeout: float | None = None
-    ) -> ExpectMatch:
+    async def expect(self, pattern: ExpectPattern, *, timeout: float | None = None) -> ExpectMatch:
         """Await output until ``pattern`` matches, or raise `ExpectTimeout`.
 
         Reads through a private cursor, so an expect never consumes output
@@ -378,9 +374,7 @@ class AsyncRunningProcess:
         finally:
             await reader.aclose()
 
-    async def wait_for_idle(
-        self, idle_seconds: float, *, timeout: float | None = None
-    ) -> bool:
+    async def wait_for_idle(self, idle_seconds: float, *, timeout: float | None = None) -> bool:
         """Wait until no output has arrived for ``idle_seconds``.
 
         ``True`` if the quiet window was reached, ``False`` if ``timeout``
@@ -388,9 +382,7 @@ class AsyncRunningProcess:
         """
         reader = _CursorChunkReader(self.output_cursor())
         try:
-            return await wait_for_idle_from_reader(
-                reader, idle_seconds, timeout=timeout
-            )
+            return await wait_for_idle_from_reader(reader, idle_seconds, timeout=timeout)
         finally:
             await reader.aclose()
 
@@ -434,9 +426,7 @@ class AsyncPseudoTerminalProcess:
         cols: int = 80,
         nice: int | None = None,
     ) -> None:
-        self._native = _NativeAsyncPseudoTerminalProcess(
-            list(argv), cwd, env, rows, cols, nice
-        )
+        self._native = _NativeAsyncPseudoTerminalProcess(list(argv), cwd, env, rows, cols, nice)
 
     async def start(self) -> None:
         await self._native.start()
@@ -498,17 +488,13 @@ class AsyncPseudoTerminalProcess:
 
         return read
 
-    async def expect(
-        self, pattern: ExpectPattern, *, timeout: float | None = None
-    ) -> ExpectMatch:
+    async def expect(self, pattern: ExpectPattern, *, timeout: float | None = None) -> ExpectMatch:
         """Await PTY output until ``pattern`` matches, or raise `ExpectTimeoutError`.
 
         Terminal capability queries in the stream are answered as they arrive,
         matching what the sync facade's reader thread does.
         """
-        return await expect_from_reader(
-            self._answering_reader(), pattern, timeout=timeout
-        )
+        return await expect_from_reader(self._answering_reader(), pattern, timeout=timeout)
 
     async def wait_for_output_idle(
         self, idle_seconds: float, *, timeout: float | None = None
@@ -538,9 +524,7 @@ class AsyncPseudoTerminalProcess:
         """Answer terminal capability queries found in a PTY output chunk."""
         await self._native.respond_to_queries(data)
 
-    async def wait_and_drain(
-        self, timeout: float | None = None, drain_timeout: float = 1.0
-    ) -> int:
+    async def wait_and_drain(self, timeout: float | None = None, drain_timeout: float = 1.0) -> int:
         """Wait for exit, then drain output still in flight.
 
         Exit and EOF are separate events on a PTY: a child can exit while the

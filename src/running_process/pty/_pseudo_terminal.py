@@ -186,9 +186,7 @@ class PseudoTerminalProcess:
         if self.pid is not None:
             self._native_process_metrics = NativeProcessMetrics(self.pid)
         self._prime_process_metrics()
-        self._close_finalizer = weakref.finalize(
-            self, _close_native_pty_process, self._proc
-        )
+        self._close_finalizer = weakref.finalize(self, _close_native_pty_process, self._proc)
         self._native_stream_closed = False
         if self._relay_terminal_input:
             self.start_terminal_input_relay(
@@ -308,9 +306,7 @@ class PseudoTerminalProcess:
             return None
         return self._proc.poll()
 
-    def wait(
-        self, timeout: float | None = None, *, raise_on_abnormal_exit: bool = False
-    ) -> int:
+    def wait(self, timeout: float | None = None, *, raise_on_abnormal_exit: bool = False) -> int:
         self._ensure_started()
         assert self._proc is not None
         try:
@@ -355,9 +351,7 @@ class PseudoTerminalProcess:
                 with suppress(TimeoutError, RuntimeError):
                     self._wait_for_exit_code(timeout=2.0)
                 with suppress(*_PTY_CLEANUP_ERRORS):
-                    self._drain_native_until_eof(
-                        timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS
-                    )
+                    self._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
                 self._finalize("kill")
                 return
         assert self._proc is not None
@@ -375,9 +369,7 @@ class PseudoTerminalProcess:
         with suppress(*_PTY_CLEANUP_ERRORS):
             if self.poll() is None:
                 self._proc.close()
-                self._drain_native_until_eof(
-                    timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS
-                )
+                self._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
                 self._finalize("close")
                 return
             self._drain_native_until_eof(timeout=0.1)
@@ -456,9 +448,7 @@ class PseudoTerminalProcess:
         if code is None:
             return None
         if self._exit_status is None:
-            self._exit_status = classify_exit_status(
-                code, KEYBOARD_INTERRUPT_EXIT_CODES
-            )
+            self._exit_status = classify_exit_status(code, KEYBOARD_INTERRUPT_EXIT_CODES)
         return self._exit_status
 
     def interrupt_and_wait(
@@ -569,9 +559,7 @@ class PseudoTerminalProcess:
         timeout: float | None,
         consume_all: bool,
     ) -> tuple[bool, bool]:
-        return _pty_reader.pump_native_output(
-            self, timeout=timeout, consume_all=consume_all
-        )
+        return _pty_reader.pump_native_output(self, timeout=timeout, consume_all=consume_all)
 
     def _drain_native_until_eof(self, *, timeout: float) -> None:
         _pty_reader.drain_native_until_eof(self, timeout=timeout)
@@ -582,9 +570,7 @@ class PseudoTerminalProcess:
             return
         metrics.prime()
 
-    def _sample_idle_snapshot(
-        self, process_cfg: ProcessIdleDetection | None
-    ) -> _IdleSample:
+    def _sample_idle_snapshot(self, process_cfg: ProcessIdleDetection | None) -> _IdleSample:
         return _pty_idle_waiter.sample_idle_snapshot(self, process_cfg)
 
     def _wait_for_idle_native(
@@ -593,9 +579,7 @@ class PseudoTerminalProcess:
         *,
         timeout: float | None,
     ) -> IdleWaitResult:
-        return _pty_idle_waiter.wait_for_idle_native(
-            self, idle_detector, timeout=timeout
-        )
+        return _pty_idle_waiter.wait_for_idle_native(self, idle_detector, timeout=timeout)
 
     def _start_native_exit_watcher(self) -> None:
         _pty_idle_waiter._start_native_exit_watcher(self)

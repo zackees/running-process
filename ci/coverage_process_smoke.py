@@ -419,7 +419,7 @@ guard = install(
     ProbeConfig(
         app_class="coverage-python",
         instance="coverage-enrollee",
-        socket_override={discovery_info['control_socket']!r},
+        socket_override={discovery_info["control_socket"]!r},
         env_allowlist=["RP_PROBE_COVERAGE"],
     ),
     required=True,

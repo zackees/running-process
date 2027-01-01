@@ -15,7 +15,7 @@
 # `rustup target add` is needed.
 #
 # This image mirrors soldr's pattern:
-#   - Rust toolchain pinned to 1.94.1 (matches rust-toolchain.toml).
+#   - Rust toolchain pinned to nightly-2026-11-13 (matches rust-toolchain.toml).
 #   - soldr installed in the container so `soldr cargo …` actually
 #     resolves to the managed rustup toolchain, exactly as CI does.
 #   - CARGO_HOME / SOLDR_HOME explicit so the runner script can pin
@@ -81,12 +81,6 @@ ENV LD_LIBRARY_PATH=/usr/glibc-compat/lib:/usr/glibc-compat/lib64
 # tests run end-to-end inside this image.
 RUN printf '%s\n' '00000000000000000000000000000000' > /etc/machine-id
 
-# Pin Rust toolchain explicitly (`rust:1.94.1-alpine` already ships
-# 1.94.1, but the +components add is idempotent and future-proof if
-# the base image bumps).
-RUN rustup default 1.94.1 \
- && rustup component add rustfmt clippy
-
 # Install soldr from its prebuilt musl release tarball at
 # https://github.com/zackees/soldr/releases (the crates.io `soldr`
 # package is a library — the binary lives in `soldr-cli`, which
@@ -101,7 +95,9 @@ RUN curl -fsSL "https://github.com/zackees/soldr/releases/download/v${SOLDR_VERS
  && tar -xf /tmp/soldr.tar -C /tmp \
  && find /tmp -name soldr -type f -executable -exec install -m 0755 {} /usr/local/bin/soldr \; \
  && rm -rf /tmp/soldr.tar.zst /tmp/soldr.tar /tmp/soldr* \
- && soldr --version
+ && soldr --version \
+ && soldr rustup default nightly-2026-11-13 \
+ && soldr rustup component add rustfmt clippy
 
 # Explicit env so named volume mount points in the runner script are
 # unambiguous, and so `soldr cargo …` finds its state under a known

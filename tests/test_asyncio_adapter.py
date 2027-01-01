@@ -143,9 +143,7 @@ class TestProfiling(unittest.TestCase):
             duration_seconds=0.1,
             interval_seconds=0.01,
         )
-        self.assertEqual(
-            result.idle_nanos_by_stack[("main", "wait")], 10 * 10_000_000
-        )
+        self.assertEqual(result.idle_nanos_by_stack[("main", "wait")], 10 * 10_000_000)
 
     def test_a_profile_of_an_idle_loop_is_empty_rather_than_invented(self) -> None:
         async def run() -> AsyncProfile:

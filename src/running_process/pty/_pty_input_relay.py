@@ -29,9 +29,7 @@ def write(
     submit: bool = False,
 ) -> None:
     process._ensure_started()
-    raw = (
-        data.encode(process.encoding, process.errors) if isinstance(data, str) else data
-    )
+    raw = data.encode(process.encoding, process.errors) if isinstance(data, str) else data
     process._pty_input_bytes_total += len(raw)
     if _input_contains_newline(raw):
         process._pty_newline_events_total += 1

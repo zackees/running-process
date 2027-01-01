@@ -69,9 +69,7 @@ def test_idle_detector_compilation_and_arity_validation() -> None:
     def reached(_diff):
         return IdleDecision.IS_IDLE
 
-    timing, callback, predicate = _compile_idle_detector(
-        IdleDetection(idle_reached=reached)
-    )
+    timing, callback, predicate = _compile_idle_detector(IdleDetection(idle_reached=reached))
     assert timing is not None
     assert callback is reached
     assert predicate is None
@@ -175,12 +173,8 @@ def test_offsets_start_events_idle_reset_and_diff_merge() -> None:
     assert process.synced == 3
 
     context = IdleContext(0.0, 0.0, 1)
-    assert _default_idle_reset(
-        _diff(pty_input_bytes=1), context, IdleDetection()
-    )
-    assert _default_idle_reset(
-        _diff(pty_control_churn_bytes=1), context, IdleDetection()
-    )
+    assert _default_idle_reset(_diff(pty_input_bytes=1), context, IdleDetection())
+    assert _default_idle_reset(_diff(pty_control_churn_bytes=1), context, IdleDetection())
     assert not _default_idle_reset(
         _diff(pty_control_churn_bytes=1),
         context,

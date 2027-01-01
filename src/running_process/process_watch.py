@@ -62,9 +62,7 @@ class StackDump:
 
     def __post_init__(self) -> None:
         if self.symbolize not in ("deferred", "immediate"):
-            raise ProcessWatchConfigurationError(
-                "symbolize must be 'deferred' or 'immediate'"
-            )
+            raise ProcessWatchConfigurationError("symbolize must be 'deferred' or 'immediate'")
         if self.symbolize == "immediate":
             raise ProcessWatchConfigurationError(
                 "immediate remote symbolization is not implemented; use 'deferred'"
@@ -87,9 +85,7 @@ class ProcessWatch:
         if self._kind not in {"spawn", "exec", "exit", "failure"}:
             raise ProcessWatchConfigurationError(f"unknown watch kind: {self._kind!r}")
         if self.limit is not None and (
-            not isinstance(self.limit, int)
-            or isinstance(self.limit, bool)
-            or self.limit < 1
+            not isinstance(self.limit, int) or isinstance(self.limit, bool) or self.limit < 1
         ):
             raise ProcessWatchConfigurationError("limit must be positive or None")
         if (
@@ -315,16 +311,12 @@ def _exit_status(raw: dict[str, Any]) -> ExitStatus | None:
     if code is None and signal_number is None:
         return None
     logical = (
-        -signal_number
-        if signal_number is not None and sys.platform != "win32"
-        else int(code or 0)
+        -signal_number if signal_number is not None and sys.platform != "win32" else int(code or 0)
     )
     return classify_exit_status(logical, set())
 
 
-def _match_from_native(
-    raw: dict[str, Any], watches: dict[str, ProcessWatch]
-) -> ProcessWatchMatch:
+def _match_from_native(raw: dict[str, Any], watches: dict[str, ProcessWatch]) -> ProcessWatchMatch:
     event = raw["event"]
     dump_raw = raw.get("dump")
     return ProcessWatchMatch(

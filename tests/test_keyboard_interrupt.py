@@ -112,9 +112,7 @@ class TestSubprocessInterrupt(unittest.TestCase):
     def test_send_interrupt_causes_kbi_exit_code(self) -> None:
         """Sending interrupt to a child should cause a KBI exit code."""
         creationflags = (
-            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            if sys.platform == "win32"
-            else None
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else None
         )
         process = RunningProcess(
             [

@@ -91,17 +91,11 @@ def render(manifest: Path) -> str:
                 size = int(asset["size_bytes"])
             except KeyError as error:
                 raise ValueError(f"asset.{arch} is missing {error.args[0]}") from error
-            if len(digest) != 64 or any(
-                char not in "0123456789abcdef" for char in digest.lower()
-            ):
-                raise ValueError(
-                    f"asset.{arch}.sha256 must be a 64-character hexadecimal SHA-256"
-                )
+            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest.lower()):
+                raise ValueError(f"asset.{arch}.sha256 must be a 64-character hexadecimal SHA-256")
             if size < 0:
                 raise ValueError(f"asset.{arch}.size_bytes must be non-negative")
-            value = (
-                f'Some(ExpectedAsset {{ sha256_hex: "{digest}", size_bytes: {size} }})'
-            )
+            value = f'Some(ExpectedAsset {{ sha256_hex: "{digest}", size_bytes: {size} }})'
         lines.extend(
             (
                 "#[allow(dead_code)]",

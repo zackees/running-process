@@ -38,8 +38,8 @@ def missing_boundary_annotations(root: Path = ROOT) -> list[str]:
                 issues.append(f"{spec.name}: missing #[unsafe(no_mangle)]")
             if "#[inline(never)]" not in snippet:
                 issues.append(f"{spec.name}: missing #[inline(never)]")
-            if "extern \"C\"" not in snippet:
-                issues.append(f"{spec.name}: missing extern \"C\"")
+            if 'extern "C"' not in snippet:
+                issues.append(f'{spec.name}: missing extern "C"')
     return issues
 
 

@@ -29,6 +29,8 @@ def _cargo_command(*args: str) -> list[str]:
     """
     prefix = ["soldr"] if shutil.which("soldr") else ["uvx", "soldr"]
     return [*prefix, "cargo", *args]
+
+
 DIST_DIR = ROOT / "dist"
 WORKFLOWS = {
     "linux-x86-build.yml": "wheels-linux-x86",

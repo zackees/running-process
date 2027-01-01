@@ -41,7 +41,10 @@ def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
         run.return_value.returncode = 0
         tiny_pdb.filter_public_pdb(source_pdb=source, destination_pdb=output, root=tmp_path)
     assert run.call_args.args[0] == [
-        "pdbcopy.exe", str(source), str(output), "-p",
+        "pdbcopy.exe",
+        str(source),
+        str(output),
+        "-p",
         f"-F:@{tiny_pdb.write_filter_file(tmp_path)}",
     ]
 
@@ -49,18 +52,12 @@ def test_strip_and_filter_the_exact_maturin_pdb(tmp_path: Path) -> None:
 def test_write_filter_file_contains_allowlisted_public_symbols(tmp_path: Path) -> None:
     path = tiny_pdb.write_filter_file(tmp_path)
 
-    assert path.read_text(encoding="utf-8").splitlines() == [
-        spec.name for spec in TINY_PDB_SYMBOLS
-    ]
+    assert path.read_text(encoding="utf-8").splitlines() == [spec.name for spec in TINY_PDB_SYMBOLS]
 
 
-def test_resolve_pdbcopy_checks_arm64_debugger_path(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_resolve_pdbcopy_checks_arm64_debugger_path(monkeypatch, tmp_path: Path) -> None:
     kits_root = tmp_path / "Program Files"
-    arm64_pdbcopy = (
-        kits_root / "Windows Kits" / "10" / "Debuggers" / "arm64" / "pdbcopy.exe"
-    )
+    arm64_pdbcopy = kits_root / "Windows Kits" / "10" / "Debuggers" / "arm64" / "pdbcopy.exe"
     arm64_pdbcopy.parent.mkdir(parents=True, exist_ok=True)
     arm64_pdbcopy.write_text("stub", encoding="utf-8")
 
@@ -89,9 +86,7 @@ def test_bundle_windows_tiny_pdb_injects_pdb_and_manifest(tmp_path: Path) -> Non
     ]
     with zipfile.ZipFile(wheel) as zf:
         assert zf.read("running_process/_native.cp313-win_amd64.pdb") == b"pdb-bytes"
-        manifest = json.loads(
-            zf.read("running_process/_native.cp313-win_amd64.tiny-pdb.json")
-        )
+        manifest = json.loads(zf.read("running_process/_native.cp313-win_amd64.tiny-pdb.json"))
     assert manifest == {
         "schema_version": 1,
         "symbols": [spec.__dict__ for spec in TINY_PDB_SYMBOLS],

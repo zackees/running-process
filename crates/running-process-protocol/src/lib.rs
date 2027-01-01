@@ -39,24 +39,28 @@ macro_rules! bindings {
 
 bindings!(
     /// Explicit pre-existing broker launch and lifetime-control protocol.
-    independent_spawn, "generated/running_process.independent_spawn.v1.rs"
+    independent_spawn,
+    "generated/running_process.independent_spawn.v1.rs"
 );
 
 bindings!(
     /// Generated daemon control protocol types.
-    daemon, "generated/running_process.daemon.v1.rs"
+    daemon,
+    "generated/running_process.daemon.v1.rs"
 );
 
 /// Generated broker protocol types, grouped by frozen wire version.
 pub mod broker {
     bindings!(
         /// Generated v1 broker protocol types.
-        v1, "generated/running_process.broker.v1.rs"
+        v1,
+        "generated/running_process.broker.v1.rs"
     );
 
     bindings!(
         /// Generated v2 broker protocol types.
-        v2, "generated/running_process.broker.v2.rs"
+        v2,
+        "generated/running_process.broker.v2.rs"
     );
 }
 

@@ -5,6 +5,7 @@ backslash character appended.  This can happen when ConPTY wraps text
 at the column boundary or when input payload translation introduces
 spurious bytes.
 """
+
 from __future__ import annotations
 
 import os
@@ -14,9 +15,9 @@ import time
 import unittest
 
 import pytest
-from running_process._native import native_windows_terminal_input_bytes
 
 from running_process import RunningProcess
+from running_process._native import native_windows_terminal_input_bytes
 
 BACKSLASH = 0x5C  # ord("\\")
 live = pytest.mark.live
@@ -45,7 +46,6 @@ def _read_until_contains(process: object, needle: str, timeout: float = 10) -> s
         if needle in "".join(chunks):
             return "".join(chunks)
     raise AssertionError(f"Did not observe {needle!r} in PTY output: {''.join(chunks)!r}")
-
 
 
 def _strip_ansi(text: str) -> str:

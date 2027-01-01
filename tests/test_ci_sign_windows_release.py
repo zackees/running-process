@@ -49,16 +49,12 @@ def win_certificate(payload: bytes) -> bytes:
     return struct.pack("<IHH", 8 + len(payload), 0x0200, 0x0002) + payload
 
 
-SIGNED_PE = make_pe(
-    win_certificate(b"\x30\x82" + PUBLISHER.encode() + sign.RFC3161_TIMESTAMP_OID)
-)
+SIGNED_PE = make_pe(win_certificate(b"\x30\x82" + PUBLISHER.encode() + sign.RFC3161_TIMESTAMP_OID))
 CONFIG = sign.SigningConfig("eus.codesigning.azure.net", "acct", "prof", PUBLISHER)
 
 
 def make_wheel(path: Path, members: dict[str, bytes]) -> Path:
-    record = "".join(
-        f"{n},{sign.record_hash(d)},{len(d)}\n" for n, d in members.items()
-    )
+    record = "".join(f"{n},{sign.record_hash(d)},{len(d)}\n" for n, d in members.items())
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in members.items():
             archive.writestr(name, data)
@@ -87,9 +83,7 @@ def fake_jsign(seen: list[list[str]]):
 
 
 def test_unsigned_pe_is_rejected() -> None:
-    assert "no Authenticode signature" in (
-        sign.signature_problem(make_pe(), PUBLISHER) or ""
-    )
+    assert "no Authenticode signature" in (sign.signature_problem(make_pe(), PUBLISHER) or "")
 
 
 @pytest.mark.parametrize("pe32_plus", [True, False])
@@ -169,17 +163,12 @@ def test_resolve_archives_rejects_non_windows_and_empty_globs(tmp_path: Path) ->
         sign.resolve_archives([str(linux)])
     (tmp_path / WHEEL).write_bytes(b"")
     (tmp_path / ZIP).write_bytes(b"")
-    found = sign.resolve_archives(
-        [str(tmp_path / "*-win_*.whl"), str(tmp_path / "*.zip")]
-    )
+    found = sign.resolve_archives([str(tmp_path / "*-win_*.whl"), str(tmp_path / "*.zip")])
     assert [p.name for p in found] == [WHEEL, ZIP]
 
 
 def test_endpoint_and_publisher_normalisation() -> None:
-    assert (
-        sign.endpoint_host("https://eus.codesigning.azure.net/")
-        == "eus.codesigning.azure.net"
-    )
+    assert sign.endpoint_host("https://eus.codesigning.azure.net/") == "eus.codesigning.azure.net"
     with pytest.raises(sign.SigningError):
         sign.endpoint_host("https://example.com/")
     dn = "CN=Zachary Vorhies, O=Zachary Vorhies, L=Berkeley, C=US"
@@ -192,17 +181,12 @@ def test_jsign_command_keeps_the_token_off_argv() -> None:
     assert command[command.index("--keystore") + 1] == "eus.codesigning.azure.net"
     assert command[command.index("--alias") + 1] == "acct/prof"
     assert command[command.index("--storepass") + 1] == f"env:{sign.TOKEN_ENV}"
-    assert (
-        command[command.index("--tsaurl") + 1] == "http://timestamp.acs.microsoft.com"
-    )
+    assert command[command.index("--tsaurl") + 1] == "http://timestamp.acs.microsoft.com"
     assert command[command.index("--tsmode") + 1] == "RFC3161"
     assert command[command.index("--alg") + 1] == "SHA-256"
     assert command[-1] == "a.exe"
     assert sign.JSIGN_VERSION == "7.6"
-    assert (
-        sign.JSIGN_SHA256
-        == "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5"
-    )
+    assert sign.JSIGN_SHA256 == "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5"
 
 
 def _job(workflow: str, name: str) -> str:
@@ -219,9 +203,7 @@ def test_every_publish_job_waits_for_windows_signing() -> None:
     assert "id-token: write" in job
     assert "environment: release-signing" in job
     assert "azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5" in job
-    assert job.index("sign_windows_release.py sign") < job.index(
-        "sign_windows_release.py check"
-    )
+    assert job.index("sign_windows_release.py sign") < job.index("sign_windows_release.py check")
     assert job.index("sign_windows_release.py check") < job.index("upload-artifact")
     assert job.count("overwrite: true") == 4
     for publisher in ("publish-pypi", "publish-release"):

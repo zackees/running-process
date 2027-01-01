@@ -37,9 +37,7 @@ def wait_for_expect(
     active_expect_conditions = list(process._registered_expect_conditions)
     if not active_expect_conditions:
         if next_expect is None:
-            raise ValueError(
-                "No registered Expect conditions are configured for this process"
-            )
+            raise ValueError("No registered Expect conditions are configured for this process")
         active_expect_conditions = [next_expect]
         next_expect = None
     result = process.wait_for(
@@ -57,9 +55,7 @@ def wait_for_expect(
     offset = process.checkpoint().offset
     if result.expect_match is not None:
         offset = result.expect_match.span[1]
-    process._registered_expect_conditions = [
-        replace(next_expect, after=WaitCheckpoint(offset))
-    ]
+    process._registered_expect_conditions = [replace(next_expect, after=WaitCheckpoint(offset))]
     return result
 
 
@@ -88,46 +84,32 @@ def expect(
             remaining = deadline - time.time()
             if remaining <= 0:
                 if process.poll() is not None:
-                    raise EOFError(
-                        f"Pattern not found before stream closed: {pattern!r}"
-                    )
+                    raise EOFError(f"Pattern not found before stream closed: {pattern!r}")
                 raise TimeoutError(f"Pattern not found before timeout: {pattern!r}")
             wait_timeout = min(wait_timeout, remaining)
 
         try:
             chunk = process.read(timeout=wait_timeout)
         except TimeoutError:
-            new_output, current_history_bytes = process._snapshot_output_since(
-                history_bytes
-            )
+            new_output, current_history_bytes = process._snapshot_output_since(history_bytes)
             if current_history_bytes > history_bytes:
                 buffer = f"{buffer}{new_output}"
                 history_bytes = current_history_bytes
                 continue
             code = process.poll()
             if code is not None:
-                process._drain_native_until_eof(
-                    timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS
-                )
+                process._drain_native_until_eof(timeout=_PTY_READER_NATIVE_CLOSE_WAIT_SECONDS)
                 process._finalize("exit")
-                process._exit_status = classify_exit_status(
-                    code, KEYBOARD_INTERRUPT_EXIT_CODES
-                )
-                new_output, current_history_bytes = process._snapshot_output_since(
-                    history_bytes
-                )
+                process._exit_status = classify_exit_status(code, KEYBOARD_INTERRUPT_EXIT_CODES)
+                new_output, current_history_bytes = process._snapshot_output_since(history_bytes)
                 if current_history_bytes > history_bytes:
                     buffer = f"{buffer}{new_output}"
                     history_bytes = current_history_bytes
                     continue
-                raise EOFError(
-                    f"Pattern not found before stream closed: {pattern!r}"
-                ) from None
+                raise EOFError(f"Pattern not found before stream closed: {pattern!r}") from None
             continue
         except EOFError as exc:
-            raise EOFError(
-                f"Pattern not found before stream closed: {pattern!r}"
-            ) from exc
+            raise EOFError(f"Pattern not found before stream closed: {pattern!r}") from exc
         buffer = f"{buffer}{ensure_text(chunk, process.encoding, process.errors)}"
         assert process._buffer is not None
         history_bytes = int(process._buffer.history_bytes())

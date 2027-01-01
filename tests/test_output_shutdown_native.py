@@ -21,9 +21,7 @@ class OutputShutdownNativeTests(unittest.TestCase):
 
     def test_other_hosts_require_platform_read_cleanup(self) -> None:
         for host in ("linux", "darwin"):
-            self.assertEqual(
-                len(required_tests(host)["running-process-platform-internal"]), 2
-            )
+            self.assertEqual(len(required_tests(host)["running-process-platform-internal"]), 2)
 
     def test_missing_or_skipped_tests_cannot_pass(self) -> None:
         for output in (

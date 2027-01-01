@@ -20,9 +20,7 @@ def _windows_pty_command(command: str | list[str], shell: bool) -> list[str]:
     return command
 
 
-def _posix_pty_command(
-    command: str | list[str], shell: bool, nice: int | None = None
-) -> list[str]:
+def _posix_pty_command(command: str | list[str], shell: bool, nice: int | None = None) -> list[str]:
     if shell:
         if isinstance(command, str):
             argv = ["sh", "-lc", command]

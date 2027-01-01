@@ -7,23 +7,22 @@ def test_cargo_command_routes_all_subcommands_through_soldr(monkeypatch) -> None
     monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/soldr")
     for subcommand in ("clippy", "fmt", "llvm-cov", "build", "check", "package"):
         assert soldr.cargo_command(subcommand, "--workspace") == [
-            "soldr", "cargo", subcommand, "--workspace"
+            "soldr",
+            "cargo",
+            subcommand,
+            "--workspace",
         ]
 
 
 def test_maturin_command_routes_through_soldr(monkeypatch) -> None:
     monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/soldr")
-    assert soldr.maturin_command("build", "--release") == [
-        "soldr", "maturin", "build", "--release"
-    ]
+    assert soldr.maturin_command("build", "--release") == ["soldr", "maturin", "build", "--release"]
 
 
 def test_coverage_cannot_bypass_soldr(monkeypatch) -> None:
     monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/soldr")
     monkeypatch.setenv("RUNNING_PROCESS_DIRECT_CARGO", "1")
-    assert soldr.cargo_command("llvm-cov", "show-env") == [
-        "soldr", "cargo", "llvm-cov", "show-env"
-    ]
+    assert soldr.cargo_command("llvm-cov", "show-env") == ["soldr", "cargo", "llvm-cov", "show-env"]
 
 
 def test_soldr_uses_uvx_when_not_on_path(monkeypatch) -> None:
@@ -34,11 +33,14 @@ def test_soldr_uses_uvx_when_not_on_path(monkeypatch) -> None:
 
 def test_nextest_probe_uses_soldr(monkeypatch) -> None:
     from ci import test as ci_test
+
     calls = []
     monkeypatch.setattr(ci_test, "cargo_command", lambda *args: ["soldr", "cargo", *args])
+
     def run(command, **_kwargs):
         calls.append(command)
         return ci_test.subprocess.CompletedProcess(command, 0, "", "")
+
     monkeypatch.setattr(ci_test.subprocess, "run", run)
     assert ci_test._ensure_nextest_installed()
     assert calls == [["soldr", "cargo", "nextest", "--version"]]

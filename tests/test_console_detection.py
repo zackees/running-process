@@ -61,9 +61,7 @@ def assert_no_console_popup(duration_secs=3.0, *, ignore_window=None):
             unexpected = [window for window in results if not ignore_window(window)]
         if unexpected:
             titles = [w["title"] for w in unexpected]
-            raise AssertionError(
-                f"Console popup(s) detected: {titles}"
-            )
+            raise AssertionError(f"Console popup(s) detected: {titles}")
 
 
 # ---------------------------------------------------------------------------

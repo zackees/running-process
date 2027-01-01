@@ -25,9 +25,7 @@ pytestmark = [live, skip_unless_github_actions]
 
 
 def test_timeout_kills_process() -> None:
-    process = RunningProcess(
-        [sys.executable, "-c", "import time; time.sleep(10)"], timeout=1
-    )
+    process = RunningProcess([sys.executable, "-c", "import time; time.sleep(10)"], timeout=1)
     with pytest.raises(TimeoutError):
         process.wait(timeout=1)
     assert process.finished
@@ -75,9 +73,7 @@ def test_non_blocking_line_reports_eos_immediately_after_timeout_kill() -> None:
 
 def test_wait_raises_keyboard_interrupt_when_child_gets_sigint() -> None:
     creationflags = (
-        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        if sys.platform == "win32"
-        else None
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else None
     )
     process = RunningProcess(
         [
@@ -104,9 +100,7 @@ def test_wait_raises_keyboard_interrupt_when_child_gets_sigint() -> None:
 
 def test_wait_raises_keyboard_interrupt_promptly_while_main_thread_is_blocked() -> None:
     creationflags = (
-        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        if sys.platform == "win32"
-        else None
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else None
     )
     process = RunningProcess(
         [

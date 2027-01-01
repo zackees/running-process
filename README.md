@@ -598,50 +598,26 @@ For status-preserving one-shot process capture on that substrate, see
 
 ### Source-bound Linux quick gate
 
-Before pushing, commit your changes and run the pinned attesting gate from a
-clean worktree on a native Linux x64 host with Docker and published Bosn
-0.1.12 or newer available:
+To let CI skip its lint job, commit your changes and run the pinned verifier's
+local gate from a clean worktree:
 
 ```bash
-uvx --from git+https://github.com/zackees/ci.yml@86b63937960d00655f7ef3752ef6f15b6b06f35b ci-lint local-gate run
+uvx --from git+https://github.com/forge-ci/ci.yml@659f0684647f41a63c6f91b02477453d83527f8d ci-lint local-gate run
 ```
 
-The helper runs the existing Linux quick workflow through Bosn's released
-act2 engine in isolation. It checks the exact committed source and completion
-of every required build, wheel, lint, Dylint fixture, contract, Rust/Python
-test and performance step before adding source-bound commit attestations.
-Push the stamped commit. An unchanged attested head can reuse its proof;
-changed inputs must pass the declared gate.
-
-PR verification enforces proof and uses the base branch's trust policy to
-skip covered remote quick checks. One in ten otherwise trusted heads still
-runs remotely for audit. The `ci-integration` and `ci-full` selections retain
-their additional remote coverage. Linux proof covers the declared Linux
-quick lane; optional native Windows/macOS and full selections retain their
-own checks. Push, schedule and dispatch runs continue to execute remotely.
+It runs `soldr lint --check --cross-dylint --lib --bins` and records tree-bound
+evidence on the commit. This is optional: an unattested PR, and any PR that changes a protected
+CI surface, runs the same command on a hosted runner. A lint proof never skips
+tests. One in ten otherwise trusted heads still runs lint remotely for audit.
 
 ### Repository Dylint
 
-The Linux quick job runs both repository-owned lints:
+`soldr lint` runs both repository-owned lints on all six targets:
 `running_process_env_literal` rejects direct string literals for
 `RUNNING_PROCESS_*` controls in `std::env` calls, and
-`running_process_platform_boundary` checks the platform boundary. Both
-negative-fixture suites and both workspace lint passes are required.
-
-CI uses setup-soldr's managed prebuilt `cargo-dylint` and `dylint-link` 6.2.0
-with `nightly-2026-08-15`; the lint crates pin the matching 6.2.0 library
-dependencies. Driver fallback is disabled. The declared `cfg(all())`
-`dylint-link` is preserved with `SOLDR_LINKER=default` while
-[soldr#3483](https://github.com/zackees/soldr/issues/3483) remains open.
-The gate caches the managed foundation and reusable compiler units, while
-fixture/workspace target trees and Dylint output caches are disabled. Cargo
-registry caching is disabled pending the incomplete-source restore fix in
-[setup-soldr#492](https://github.com/zackees/setup-soldr/issues/492).
-
-The local helper `ci/dylint_gate.py` uses the same two managed workspace
-commands. It reports missing tools/nightly with preparation instructions;
-`RUNNING_PROCESS_REQUIRE_DYLINT=1` makes missing preparation a failure.
-The complete isolated gate above also exercises both fixture suites.
+`running_process_platform_boundary` checks the platform boundary. Both use the
+workspace nightly, `nightly-2026-11-13`, with Dylint 6.6.0. Their negative
+fixture suites run in the hosted lint job.
 
 On local developer machines, `./test` also runs the Linux Docker preflight so Windows and macOS development catches Linux wheel, lint, and non-live pytest regressions before push. GitHub-hosted Actions skip that Docker-only preflight and run the native platform suite directly.
 

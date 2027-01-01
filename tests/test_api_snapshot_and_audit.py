@@ -86,9 +86,7 @@ class TestSyncTestAudit(unittest.TestCase):
             failures = sync_test_audit.check()
         finally:
             sync_test_audit.inventory = original  # type: ignore[assignment]
-        self.assertTrue(
-            any("no longer exist" in failure for failure in failures), failures
-        )
+        self.assertTrue(any("no longer exist" in failure for failure in failures), failures)
 
     def test_adding_a_test_does_not_fail_the_audit(self) -> None:
         # The ratchet is one-way on removal only; new tests must never require

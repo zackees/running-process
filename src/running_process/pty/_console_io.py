@@ -58,9 +58,7 @@ def _enable_windows_vt_output_handle(handle: int) -> bool:
 
     enable_processed_output = 0x0001
     enable_virtual_terminal_processing = 0x0004
-    updated_mode = (
-        mode.value | enable_processed_output | enable_virtual_terminal_processing
-    )
+    updated_mode = mode.value | enable_processed_output | enable_virtual_terminal_processing
     if updated_mode == mode.value:
         return True
     return kernel32.SetConsoleMode(console_handle, updated_mode) != 0

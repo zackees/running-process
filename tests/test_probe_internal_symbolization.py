@@ -38,11 +38,7 @@ def _worker() -> Path | None:
         "arm64": "aarch64",
         "aarch64": "aarch64",
     }.get(machine)
-    targeted = (
-        [ROOT / "target" / f"{arch}-pc-windows-msvc" / "debug"]
-        if arch is not None
-        else []
-    )
+    targeted = [ROOT / "target" / f"{arch}-pc-windows-msvc" / "debug"] if arch is not None else []
     candidates.extend(
         directory / "running-process-probe-worker.exe"
         for directory in [*targeted, ROOT / "target" / "debug"]
@@ -88,9 +84,7 @@ def _codeview_identity(readobj: Path, image: Path) -> tuple[str, int, str]:
     age = re.search(r"^\s*PDBAge:\s*(\d+)\s*$", result.stdout, re.MULTILINE)
     name = re.search(r"^\s*PDBFileName:\s*(.+?)\s*$", result.stdout, re.MULTILINE)
     if not (guid and age and name):
-        raise AssertionError(
-            f"no complete CodeView identity in {image}:\n{result.stdout}"
-        )
+        raise AssertionError(f"no complete CodeView identity in {image}:\n{result.stdout}")
     return guid.group(1), int(age.group(1)), Path(name.group(1)).name
 
 
@@ -180,9 +174,7 @@ class TestProbeInternalSymbolization(unittest.TestCase):
             if not present
         ]
         if missing:
-            message = "missing internal-symbolization prerequisites: " + ", ".join(
-                missing
-            )
+            message = "missing internal-symbolization prerequisites: " + ", ".join(missing)
             if _required():
                 self.fail(message)
             self.skipTest(message)
@@ -194,10 +186,7 @@ class TestProbeInternalSymbolization(unittest.TestCase):
         guid = guid.upper()
         pdb_candidates = _pdb_candidates(pdbutil, pdb_name, guid, age)
         if not pdb_candidates:
-            message = (
-                f"no build-tree {pdb_name} for installed image "
-                f"CodeView GUID={guid} age={age}"
-            )
+            message = f"no build-tree {pdb_name} for installed image CodeView GUID={guid} age={age}"
             if _required():
                 self.fail(message)
             self.skipTest(message)

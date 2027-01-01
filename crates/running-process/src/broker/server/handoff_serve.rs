@@ -203,18 +203,14 @@ pub(crate) fn try_transfer_negotiated_handoff_opaque(
         io_deadline,
     );
 
-    if !run_platform_handoff(
+    run_platform_handoff(
         ctx,
         &*client_stream,
         issued,
         &mut tokens,
         &mut acks,
         &mut delivery,
-    ) {
-        return false;
-    }
-
-    true
+    )
 }
 
 /// Complete a negotiated handoff for callers that do not need proxy-fallback
