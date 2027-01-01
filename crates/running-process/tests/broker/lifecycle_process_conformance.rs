@@ -36,6 +36,7 @@ use running_process::broker::server::{
     BACKEND_ENV_SERVICE_VERSION,
 };
 use running_process::client::IpcEndpoint;
+use running_process::env_vars::BROKER_OWNED_BIND;
 
 const VERSION: &str = "1.0.0";
 const LIFECYCLE_TEST_PAYLOAD_PROTOCOL: u32 = 0xF824;
@@ -205,7 +206,7 @@ fn backend_crash_concurrent_reconnects_launch_one_replacement_without_disturbing
 /// spawn-then-probe path that Windows always takes.
 #[test]
 fn a_backend_that_binds_late_is_still_launched() {
-    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let service = unique_name("slow-bind");
     let identity_path = daemon_identity_path(&service);
     remove_daemon_identity_file(&identity_path);
@@ -226,7 +227,7 @@ fn a_backend_that_binds_late_is_still_launched() {
 /// for the same service is refused at once instead of launching it twice.
 #[test]
 fn a_slow_launch_does_not_delay_status_or_another_service() {
-    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let slow = unique_name("gated-bind-slow");
     let other = unique_name("gated-bind-other");
     let gates = Gates::new([slow.clone(), other.clone()]);
@@ -277,7 +278,7 @@ fn a_slow_launch_does_not_delay_status_or_another_service() {
 /// spare are refused retryably, so the broker still answers status.
 #[test]
 fn a_burst_of_slow_launches_leaves_the_broker_answering() {
-    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let services: Vec<String> = (0..8)
         .map(|index| unique_name(&format!("gated-bind-burst{index}")))
         .collect();
@@ -336,7 +337,7 @@ fn a_burst_of_slow_launches_leaves_the_broker_answering() {
 
 #[test]
 fn a_backend_that_never_binds_fails_at_the_ceiling_and_is_reaped() {
-    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let service = unique_name("gated-bind-never");
     let gates = Gates::new([service.clone()]);
 
@@ -353,7 +354,7 @@ fn a_backend_that_never_binds_fails_at_the_ceiling_and_is_reaped() {
 
 #[test]
 fn a_backend_that_exits_early_fails_at_once_and_is_reaped() {
-    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let service = unique_name("exit-early");
     let gates = Gates::new([service.clone()]);
 
