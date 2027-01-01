@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::broker::protocol::CacheManifest;
 use crate::cleanup::{now_unix_ms, CleanupAction, CleanupError};
-use crate::daemon_registration::host_identity;
-use crate::daemon_registration::reclaim::{per_version, stale_temp_manifests, Keep, Registry};
+use crate::daemon_registration::reclaim::{stale_temp_manifests, Keep, Registry};
 
 /// Prune selection options.
 #[derive(Debug, Clone)]
@@ -36,19 +35,14 @@ pub fn run(
 ) -> Result<Vec<CleanupAction>, CleanupError> {
     let mut registry = Registry::load(registry_dir);
     let keep_last = keep_last_keys(&registry.records, options.keep_last);
-    let machine_id = host_identity::current().machine_id;
     let now_ms = now_unix_ms();
     let mut actions = Vec::new();
 
     for index in 0..registry.records.len() {
-        let manifest = &registry.records[index];
-        if manifest
-            .host
-            .as_ref()
-            .is_some_and(|host| !host.machine_id.is_empty() && host.machine_id != machine_id)
-        {
+        if !registry.is_local(index) {
             continue;
         }
+        let manifest = &registry.records[index];
         if let Some(service) = &options.service {
             if &manifest.service_name != service {
                 continue;
@@ -75,33 +69,23 @@ pub fn run(
 
         let service_name = manifest.service_name.clone();
         let service_version = manifest.service_version.clone();
-        let mut order: Vec<(usize, PathBuf)> = manifest
+        let paths: Vec<PathBuf> = manifest
             .roots
             .iter()
             .map(|root| PathBuf::from(&root.path))
-            .enumerate()
             .collect();
-        // A root holding a lease goes last, so its siblings can still use it.
-        let leases: Vec<PathBuf> = manifest
-            .roots
-            .iter()
-            .filter_map(|root| per_version(root).ok().map(|(lease, _)| lease))
-            .collect();
-        order.sort_by_key(|(_, path)| leases.iter().any(|lease| lease.starts_with(path)));
+        let all: Vec<usize> = (0..paths.len()).collect();
 
-        for (root, path) in order {
-            let outcome = registry.reclaim(index, root, options.confirm);
+        for (root, outcome) in registry.reclaim(index, &all, options.confirm) {
             actions.push(action(
                 &service_name,
                 &service_version,
-                path,
+                paths[root].clone(),
                 "prune",
                 options.confirm,
                 outcome.err(),
             ));
         }
-        // Do not keep an idle version's daemon from starting.
-        registry.release_leases();
     }
 
     if options.service.is_none() && options.version.is_none() {

@@ -339,6 +339,13 @@ running-process-cleanup instances --json
 exists and is not locked (see `daemon_registration::retention`). A root with no
 declaration is kept.
 
+A broker expires retired versions by calling
+`daemon_registration::janitor::run` (or
+`daemon_registration_compat::run_janitor`) periodically; the
+`daemon-registration` feature is enough. A version is retired when a newer one
+is registered for the same service and state root and its lease is free. One
+previous version is kept, and removal waits 72 hours after last use.
+
 For GitHub Actions cache restores, run verification after `actions/cache@v4`
 restores daemon state. Manifests from a prior runner boot are reported as stale:
 

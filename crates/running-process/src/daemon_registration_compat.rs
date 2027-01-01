@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::daemon_registration as backend;
 
+pub use backend::janitor::{JanitorOptions, JanitorReport, MIN_GRACE as MIN_JANITOR_GRACE};
 pub use backend::retention::{Lease, Retention};
 
 /// The v1 cache-root categories used by real registration consumers.
@@ -505,6 +506,27 @@ pub fn manifest_directory() -> PathBuf {
 #[must_use]
 pub fn service_definition_directory() -> PathBuf {
     backend::service_def_loader::service_definition_dir()
+}
+
+/// Run one janitor pass over `registry_dir`, or over the default registry when
+/// `None`. This is the entry point for a broker outside this crate.
+///
+/// # Errors
+///
+/// Fails when the registry exists but is not owner-private.
+pub fn run_janitor(
+    registry_dir: Option<&Path>,
+    options: &JanitorOptions,
+) -> Result<JanitorReport, DaemonRegistrationError> {
+    let default;
+    let registry_dir = match registry_dir {
+        Some(dir) => dir,
+        None => {
+            default = backend::manifest::central_registry_dir();
+            &default
+        }
+    };
+    backend::janitor::run(registry_dir, options).map_err(manifest_error)
 }
 
 #[cfg(test)]
