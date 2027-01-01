@@ -394,6 +394,9 @@ ALLOWED_RUST_SPAWN = {
     # Test-only watchdog crate: spawns procdump.exe with .output()
     # which is .spawn() + wait under the hood.
     Path("crates/test-watchdog/src/lib.rs"),
+    # Broker janitor (#1402): `thread::Builder::spawn` starts a THREAD that
+    # runs the in-process janitor passes. No child process is created.
+    Path("crates/running-process/src/broker/janitor_schedule.rs"),
     # Broker endpoint probe: `thread::Builder::spawn` (a thread, not a
     # process) hosting the blocking local-socket connect so the probe
     # deadline can bound it — interprocess::Stream::connect has no

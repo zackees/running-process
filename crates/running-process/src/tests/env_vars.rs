@@ -304,7 +304,7 @@ fn an_unset_flag_matches_its_declared_default() {
 /// which would let a mis-worded line pass the check above vacuously.
 fn describes_an_enabled_default(default: &str) -> bool {
     match default {
-        "broker-owned bind is used" => true,
+        "broker-owned bind is used" | "the broker runs the janitor" => true,
         "privileged startup is refused"
         | "the broker is used"
         | "processes are tracked"

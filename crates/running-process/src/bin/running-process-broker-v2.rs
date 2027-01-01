@@ -69,6 +69,7 @@ use running_process::broker::broker_http_discovery;
 use running_process::broker::broker_http_port::BrokerHttpPort;
 use running_process::broker::broker_http_server::BrokerHttpServer;
 use running_process::broker::http_endpoint_registry::HttpEndpointRegistry;
+use running_process::broker::janitor_schedule;
 use running_process::broker::lifecycle::names_v2::{broker_v2_runtime_dir, v2_program_pipe};
 use running_process::broker::lifecycle::privilege::refuse_privileged_run;
 use running_process::broker::lifecycle::sid::user_sid_hash;
@@ -375,6 +376,8 @@ fn main() -> ExitCode {
                 return ExitCode::from(1);
             }
         };
+
+        janitor_schedule::start("running-process-broker-v2");
 
         accept_loop(
             &listener,

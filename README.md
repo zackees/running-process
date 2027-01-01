@@ -346,6 +346,11 @@ A broker expires retired versions by calling
 is registered for the same service and state root and its lease is free. One
 previous version is kept, and removal waits 72 hours after last use.
 
+`running-process-broker-v1` (serving) and `running-process-broker-v2` do this
+themselves: five minutes after startup, then every four hours, with a shorter
+wait when a disk holding the state is nearly full. Set
+`RUNNING_PROCESS_BROKER_JANITOR=0` to turn it off.
+
 For GitHub Actions cache restores, run verification after `actions/cache@v4`
 restores daemon state. Manifests from a prior runner boot are reported as stale:
 

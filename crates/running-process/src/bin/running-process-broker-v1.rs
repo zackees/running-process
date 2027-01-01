@@ -10,6 +10,7 @@
     deny(running_process_env_direct)
 )]
 
+use running_process::broker::janitor_schedule;
 use running_process::broker::server::admin::{
     render_backend_health_json, render_config_json, render_diagnose_json, render_dump_json,
     render_healthz, render_list_instances_json, render_metrics_text, render_status_json,
@@ -227,6 +228,7 @@ fn main() {
                 config = config.with_handoff_endpoint(handoff_endpoint);
             }
 
+            janitor_schedule::start("running-process-broker-v1");
             if let Err(err) = serve_registered_backend(config) {
                 eprintln!("serve failed: {err}");
                 std::process::exit(1);
@@ -257,6 +259,7 @@ fn main() {
                 config = config.with_service_definition_dir(root);
             }
 
+            janitor_schedule::start("running-process-broker-v1");
             if let Err(err) = serve_launching_backends(config) {
                 eprintln!("serve-launch failed: {err}");
                 std::process::exit(1);

@@ -399,7 +399,7 @@ struct BrokerV2Guard {
 impl BrokerV2Guard {
     fn start(service: &str) -> Self {
         let definitions = install_service_definitions([service]);
-        let mut child = Command::new(env!("CARGO_BIN_EXE_running-process-broker-v2"))
+        let mut child = crate::isolated_broker::v2()
             .arg("--program")
             .arg(service)
             .env("RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED", "1")

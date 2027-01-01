@@ -21,7 +21,7 @@
 #![cfg(feature = "client")]
 
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -128,7 +128,7 @@ fn start_broker_with_stdout(prefix: &str, policy: StdoutPolicy) -> Broker {
     .install_in(svc_dir.path())
     .expect("install stub servicedef");
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_running-process-broker-v2"))
+    let mut child = crate::isolated_broker::v2()
         .arg("--program")
         .arg(&program)
         .env("RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED", "1")

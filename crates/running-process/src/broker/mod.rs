@@ -54,6 +54,9 @@ pub mod host_identity;
 #[cfg(feature = "broker-client")]
 pub mod http_endpoint_registry;
 #[cfg(feature = "broker-client")]
+#[doc(hidden)]
+pub mod janitor_schedule;
+#[cfg(feature = "broker-client")]
 pub mod lifecycle;
 #[cfg(feature = "broker-client")]
 #[path = "manifest_compat.rs"]

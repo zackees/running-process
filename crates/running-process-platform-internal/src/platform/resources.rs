@@ -10,12 +10,21 @@
 //! Nothing in these signatures names an errno or a Win32 code.
 
 pub use crate::{
-    resources_fd_exhaustion_error as fd_exhaustion_error,
+    resources_disk_capacity as disk_capacity, resources_fd_exhaustion_error as fd_exhaustion_error,
     resources_inode_capacity as inode_capacity,
     resources_signals_fd_exhaustion as signals_fd_exhaustion,
     resources_signals_storage_exhaustion as signals_storage_exhaustion,
     resources_storage_exhaustion_error as storage_exhaustion_error,
 };
+
+/// Size of a filesystem and how much of it is still free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiskCapacity {
+    /// Bytes on the filesystem.
+    pub total: u64,
+    /// Bytes available to unprivileged users.
+    pub available: u64,
+}
 
 /// How many inodes a filesystem has, and how many are still available.
 ///

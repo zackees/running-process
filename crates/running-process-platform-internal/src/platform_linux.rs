@@ -14,7 +14,7 @@ pub(crate) mod autostart;
 #[path = "platform_linux/resources.rs"]
 pub(crate) mod resources;
 pub use resources::{
-    fd_exhaustion_error as resources_fd_exhaustion_error,
+    disk_capacity as resources_disk_capacity, fd_exhaustion_error as resources_fd_exhaustion_error,
     inode_capacity as resources_inode_capacity,
     signals_fd_exhaustion as resources_signals_fd_exhaustion,
     signals_storage_exhaustion as resources_signals_storage_exhaustion,

@@ -483,7 +483,7 @@ fn broker_cli_status_queries_live_admin_socket() {
     let socket_name = unique_socket_name();
     let server = spawn_admin_socket_once(socket_name.clone());
 
-    let output = std::process::Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args(["--socket", &socket_name, "status", "--json"])
         .output()
         .unwrap();
@@ -500,7 +500,7 @@ fn broker_cli_status_queries_live_admin_socket() {
 #[cfg(feature = "daemon")]
 #[test]
 fn broker_cli_status_without_socket_uses_local_snapshot() {
-    let output = std::process::Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args(["status", "--json"])
         .output()
         .unwrap();
@@ -520,7 +520,7 @@ fn broker_cli_installs_configured_crash_dump_dir_before_dispatch() {
         std::process::id(),
         unique_suffix()
     ));
-    let output = std::process::Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .env(CRASH_DUMP_DIR_ENV, &dir)
         .arg("--version")
         .output()
@@ -611,11 +611,6 @@ fn spawn_admin_socket_once(socket_name: String) -> thread::JoinHandle<io::Result
     });
     crate::socket_common::await_test_socket_ready(&ready_rx, &display_name);
     handle
-}
-
-#[cfg(feature = "daemon")]
-fn broker_cli() -> &'static str {
-    env!("CARGO_BIN_EXE_running-process-broker-v1")
 }
 
 #[cfg(feature = "daemon")]
