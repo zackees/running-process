@@ -130,6 +130,16 @@ jobs:
           cache-key-suffix: ${{ inputs.label }}-preflight-rust
           prebuild-deps: none
           linker: platform-default
+          # `soldr lint` runs Dylint beside Clippy. Without this the Dylint
+          # components are installed into the toolchain while Clippy is
+          # already using it, and rustc can find itself without libLLVM.
+          dylint: true
+          dylint-toolchain: nightly-2026-11-13
+          cargo-dylint-version: "6.6.0"
+          dylint-link-version: "6.6.0"
+          dylint-output-cache: false
+          # Same restore conflict as ci.yml:lint (forge-ci/setup-soldr#887).
+          solo-toolchain-cache: false
       - name: Install ${{ inputs.target }} standard library
         run: bash ci/install_rust_target.sh ${{ inputs.target }} nightly-2026-11-13
       - uses: astral-sh/setup-uv@v5
