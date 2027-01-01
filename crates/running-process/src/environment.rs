@@ -161,8 +161,7 @@ mod materialize_tests {
         std::env::remove_var(CANARY);
         let env = env.expect("UserBaseline always materializes a block");
         assert!(
-            !env.iter()
-                .any(|(key, _)| key == CANARY),
+            !env.iter().any(|(key, _)| key == CANARY),
             "a process-local variable must not reach the user baseline"
         );
     }

@@ -347,8 +347,7 @@ mod tests {
         let env = passwd_login_environment().expect("test user must have a passwd entry");
         std::env::remove_var(CANARY);
         assert!(
-            !env.iter()
-                .any(|(key, _)| key == CANARY),
+            !env.iter().any(|(key, _)| key == CANARY),
             "process-local variables must not leak into the login baseline"
         );
     }
