@@ -22,7 +22,7 @@ const PASS_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 /// Start the background passes unless `RUNNING_PROCESS_BROKER_JANITOR` is
 /// falsy. `program` prefixes the one log line each pass writes to stderr.
 pub fn start(program: &'static str) {
-    if !crate::env_vars::BROKER_JANITOR.flag() {
+    if !crate::env_vars::BROKER_JANITOR.is_set() {
         return;
     }
     let delay = crate::env_vars::BROKER_JANITOR_DELAY_SECS.count_or(FIRST_PASS_DELAY_SECS);
