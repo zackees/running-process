@@ -167,8 +167,19 @@ def exercise_cleanup(binary: Path) -> None:
 
 def exercise_brokers(v1_binary: Path, v2_binary: Path) -> None:
     """Exercise the brokers' bounded operator and configuration surfaces."""
+    with tempfile.TemporaryDirectory(prefix="running-process-registry-coverage-") as registry:
+        _exercise_brokers(v1_binary, v2_binary, env=_broker_env(Path(registry)))
+
+
+def _broker_env(registry: Path) -> dict[str, str]:
+    """Environment for every broker: its janitor must not see the user's registry."""
     env = os.environ.copy()
     env["RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED"] = "1"
+    env["RUNNING_PROCESS_MANIFEST_DIR"] = str(registry)
+    return env
+
+
+def _exercise_brokers(v1_binary: Path, v2_binary: Path, *, env: dict[str, str]) -> None:
     for args in (
         ("--version",),
         ("--help",),

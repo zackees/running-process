@@ -71,16 +71,20 @@ def test_cleanup_smoke_is_dry_run_and_isolated(monkeypatch) -> None:
 def test_broker_smoke_covers_admin_servicedef_and_v2_lifecycle(monkeypatch) -> None:
     calls: list[tuple[str, tuple[str, ...]]] = []
     live_calls: list[Path] = []
-    monkeypatch.setattr(
-        coverage_process_smoke,
-        "_run",
-        lambda binary, *args, env, **_kwargs: calls.append((binary.name, args)) or "",
-    )
-    monkeypatch.setattr(
-        coverage_process_smoke,
-        "exercise_live_v2_broker",
-        lambda binary, *, env: live_calls.append(binary),
-    )
+    registries: set[str | None] = set()
+    monkeypatch.setenv("RUNNING_PROCESS_MANIFEST_DIR", "/the/users/registry")
+
+    def fake_run(binary, *args, env, **_kwargs):
+        calls.append((binary.name, args))
+        registries.add(env.get("RUNNING_PROCESS_MANIFEST_DIR"))
+        return ""
+
+    def fake_live(binary, *, env):
+        live_calls.append(binary)
+        registries.add(env.get("RUNNING_PROCESS_MANIFEST_DIR"))
+
+    monkeypatch.setattr(coverage_process_smoke, "_run", fake_run)
+    monkeypatch.setattr(coverage_process_smoke, "exercise_live_v2_broker", fake_live)
 
     coverage_process_smoke.exercise_brokers(
         Path("/tmp/running-process-broker-v1"),
@@ -96,6 +100,9 @@ def test_broker_smoke_covers_admin_servicedef_and_v2_lifecycle(monkeypatch) -> N
     ) in calls
     assert ("running-process-broker-v2", ("--http-port", "invalid")) in calls
     assert live_calls == [Path("/tmp/running-process-broker-v2")]
+    assert len(registries) == 1
+    (registry,) = registries
+    assert registry not in (None, "/the/users/registry")
 
 
 class TestProbeCoverageSmoke(unittest.TestCase):
