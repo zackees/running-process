@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-WORKFLOW = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "auto-release.yml").read_text(
-    encoding="utf-8"
-)
+WORKFLOW = (
+    Path(__file__).resolve().parents[1] / ".github" / "workflows" / "auto-release.yml"
+).read_text(encoding="utf-8")
 
 
 def _job(name: str) -> str:
@@ -23,7 +23,8 @@ def test_release_lint_runs_soldr_lint_on_the_release_commit_and_reads_no_proof()
     assert "ref: ${{ needs.preflight.outputs.checkout_ref }}" in job
     assert "run: soldr lint --check --cross-dylint --lib --bins" in job
     assert "continue-on-error" not in job
-    assert "local-gate" not in job and "skip_lint" not in job
+    assert "local-gate" not in job
+    assert "skip_lint" not in job
 
 
 @pytest.mark.parametrize("publisher", ["publish-pypi", "publish-crates", "publish-release"])
