@@ -12,29 +12,39 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use running_process::broker::backend_handle::BackendHandle;
 use running_process::broker::backend_lifecycle::verify_pid;
 use running_process::broker::backend_sdk::{
     read_daemon_identity_file, remove_daemon_identity_file, FrameClient,
 };
 use running_process::broker::client::{
-    connect_to_backend, BrokerClientError, ConnectBackendRequest,
+    connect_to_backend, send_admin_request, BrokerClientError, ConnectBackendRequest,
 };
 use running_process::broker::client_v2;
 use running_process::broker::lifecycle::names_v2::daemon_identity_path;
-use running_process::broker::protocol::{Endpoint, ErrorCode};
+use running_process::broker::protocol::{
+    AdminRequest, AdminVerb, Endpoint, ErrorCode, ServiceDefinition,
+};
 use running_process::broker::protocol_v2::ServiceDefinitionBuilder;
+use running_process::broker::server::backend_launcher::{
+    BackendLaunchRequest, BackendLauncher, CommandBackendLauncher,
+};
 use running_process::broker::server::{
-    ensure_service_definition_dir, serve_launching_backends, BrokerLaunchServeConfig,
-    BACKEND_ENV_ENDPOINT_NAMESPACE, BACKEND_ENV_ENDPOINT_PATH, BACKEND_ENV_INSTANCE,
-    BACKEND_ENV_SERVICE_NAME, BACKEND_ENV_SERVICE_VERSION,
+    ensure_service_definition_dir, serve_launching_backends, BackendKey, BrokerInstanceKey,
+    BrokerLaunchServeConfig, TraceContext, BACKEND_ENV_ENDPOINT_NAMESPACE,
+    BACKEND_ENV_ENDPOINT_PATH, BACKEND_ENV_INSTANCE, BACKEND_ENV_SERVICE_NAME,
+    BACKEND_ENV_SERVICE_VERSION,
 };
 use running_process::client::IpcEndpoint;
+use running_process::env_vars::BROKER_OWNED_BIND;
 
 const VERSION: &str = "1.0.0";
 const LIFECYCLE_TEST_PAYLOAD_PROTOCOL: u32 = 0xF824;
 const DEADLINE: Duration = Duration::from_secs(20);
 const RACERS: usize = 8;
 const CONNECTION_BUDGET: usize = 128;
+/// The launcher gives up on a backend that has not bound by then.
+const BIND_CEILING: Duration = Duration::from_secs(10);
 
 #[test]
 fn broker_restart_re_adopts_live_backend_and_serves_next_client() {
@@ -187,6 +197,324 @@ fn backend_crash_concurrent_reconnects_launch_one_replacement_without_disturbing
         .expect("lifecycle broker thread")
         .expect("lifecycle broker serve result");
     drop(cleanup);
+}
+
+/// `spawn` returns before the daemon binds. The launcher has to wait for the
+/// endpoint rather than kill a healthy daemon on the first refused connect.
+///
+/// Broker-owned bind hides this on Unix, so it is switched off here to take the
+/// spawn-then-probe path that Windows always takes.
+#[test]
+fn a_backend_that_binds_late_is_still_launched() {
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
+    let service = unique_name("slow-bind");
+    let identity_path = daemon_identity_path(&service);
+    remove_daemon_identity_file(&identity_path);
+    let _identity_cleanup = IdentityFileCleanup(identity_path);
+
+    let handle = launch_directly(&service).expect("a live daemon that binds late must be launched");
+    let pid = handle.daemon_process.pid;
+    running_process::process_tree::kill_tree(pid, Duration::from_millis(100))
+        .expect("kill slow backend fixture");
+    await_process_exit(pid);
+    if let Ok(endpoint) = IpcEndpoint::new(handle.daemon_process.ipc_endpoint.path.clone()) {
+        let _ = endpoint.retire();
+    }
+}
+
+/// One backend that is slow to bind must not hold up anyone else: status and a
+/// different service are answered while it is still unbound, and a second Hello
+/// for the same service is refused at once instead of launching it twice.
+#[test]
+fn a_slow_launch_does_not_delay_status_or_another_service() {
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
+    let slow = unique_name("gated-bind-slow");
+    let other = unique_name("gated-bind-other");
+    let gates = Gates::new([slow.clone(), other.clone()]);
+    let broker = LaunchBroker::start([slow.as_str(), other.as_str()]);
+    let negotiations = Arc::new(AtomicUsize::new(0));
+
+    gates.open(&other);
+    let other_pid = round_trip_until_served(&broker.endpoint, &other, &negotiations, "other");
+
+    let pending = spawn_round_trip(&broker.endpoint, &slow, &negotiations);
+    gates.await_spawned(&slow);
+
+    let asked = Instant::now();
+    broker.status();
+    assert!(
+        asked.elapsed() < BIND_CEILING / 4,
+        "status waited {:?} behind a launch",
+        asked.elapsed()
+    );
+    let asked = Instant::now();
+    assert_eq!(
+        round_trip(&broker.endpoint, &other, &negotiations).expect_served("other service"),
+        other_pid
+    );
+    assert!(
+        asked.elapsed() < BIND_CEILING / 2,
+        "another service waited {:?} behind a launch",
+        asked.elapsed()
+    );
+    assert!(matches!(
+        round_trip(&broker.endpoint, &slow, &negotiations),
+        ReconnectOutcome::RateLimited(_)
+    ));
+    assert!(
+        !pending.is_finished(),
+        "the slow launch must still be pending"
+    );
+
+    gates.open(&slow);
+    pending
+        .join()
+        .expect("slow reconnect")
+        .expect_served("slow service after it bound");
+    broker.shutdown();
+}
+
+/// Launches run on a fixed worker pool. With more slow services than the pool
+/// can spare, the broker still answers status, and the client retries the
+/// refused ones until every service is launched.
+#[test]
+fn a_burst_of_slow_launches_leaves_the_broker_answering_and_launches_them_all() {
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
+    let services: Vec<String> = (0..8)
+        .map(|index| unique_name(&format!("gated-bind-burst{index}")))
+        .collect();
+    let gates = Gates::new(services.clone());
+    let broker = LaunchBroker::start(services.iter().map(String::as_str));
+    let negotiations = Arc::new(AtomicUsize::new(0));
+    let launching = || services.iter().filter(|s| gates.spawned(s)).count();
+
+    // One `connect_to_backend` call each; no retry loop in the test.
+    let pending: Vec<_> = services
+        .iter()
+        .map(|service| spawn_round_trip(&broker.endpoint, service, &negotiations))
+        .collect();
+    let deadline = Instant::now() + DEADLINE;
+    while launching() < 6 {
+        assert!(Instant::now() < deadline, "burst did not start");
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let asked = Instant::now();
+    broker.status();
+    assert!(
+        asked.elapsed() < BIND_CEILING / 4,
+        "status waited {:?} behind a burst of launches",
+        asked.elapsed()
+    );
+    // Long enough for the other two to be refused and retry.
+    thread::sleep(BIND_CEILING / 6);
+    assert_eq!(launching(), 6, "two workers must stay free of launches");
+    assert!(pending.iter().all(|request| !request.is_finished()));
+
+    for service in &services {
+        gates.open(service);
+    }
+    for (service, request) in services.iter().zip(pending) {
+        request
+            .join()
+            .expect("burst reconnect")
+            .expect_served(service);
+    }
+    broker.shutdown();
+}
+
+#[test]
+fn a_backend_that_never_binds_fails_at_the_ceiling_and_is_reaped() {
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
+    let service = unique_name("gated-bind-never");
+    let gates = Gates::new([service.clone()]);
+
+    let asked = Instant::now();
+    assert!(
+        launch_directly(&service).is_err(),
+        "a backend that never binds cannot be launched"
+    );
+
+    assert!(asked.elapsed() >= BIND_CEILING, "{:?}", asked.elapsed());
+    assert!(asked.elapsed() < DEADLINE, "{:?}", asked.elapsed());
+    assert_reaped(gates.pid(&service));
+}
+
+#[test]
+fn a_backend_that_exits_early_fails_at_once_and_is_reaped() {
+    std::env::set_var(BROKER_OWNED_BIND.name, "0");
+    let service = unique_name("exit-early");
+    let gates = Gates::new([service.clone()]);
+
+    let asked = Instant::now();
+    assert!(
+        launch_directly(&service).is_err(),
+        "an exited backend cannot be launched"
+    );
+
+    assert!(asked.elapsed() < BIND_CEILING, "{:?}", asked.elapsed());
+    assert_reaped(gates.pid(&service));
+}
+
+fn launch_directly(
+    service: &str,
+) -> Result<BackendHandle, running_process::broker::server::BackendLaunchError> {
+    let backend =
+        std::path::PathBuf::from(env!("CARGO_BIN_EXE_running-process-lifecycle-test-backend"));
+    let definition = ServiceDefinition {
+        service_name: service.to_string(),
+        binary_path: backend.display().to_string(),
+        isolation: 1,
+        explicit_instance: String::new(),
+        per_version_binary_dir: backend
+            .parent()
+            .expect("backend binary directory")
+            .display()
+            .to_string(),
+        min_version: VERSION.into(),
+        version_allow_list: vec![VERSION.into()],
+        labels: Default::default(),
+    };
+    let key = BackendKey::new(BrokerInstanceKey::Shared, service, VERSION, "");
+    let trace_context = TraceContext::default();
+    CommandBackendLauncher::new("0123456789abcdef").launch(&BackendLaunchRequest {
+        key: &key,
+        service_definition: &definition,
+        trace_context: &trace_context,
+        session_token: None,
+    })
+}
+
+/// A dead child that was never waited for is still listed by `ps` on Unix.
+fn assert_reaped(pid: u32) {
+    #[cfg(unix)]
+    assert!(
+        !Command::new("ps")
+            .args(["-p", &pid.to_string()])
+            .stdout(Stdio::null())
+            .status()
+            .expect("run ps")
+            .success(),
+        "backend {pid} was left running or unreaped"
+    );
+    await_process_exit(pid);
+}
+
+fn spawn_round_trip(
+    broker_endpoint: &str,
+    service: &str,
+    negotiations: &Arc<AtomicUsize>,
+) -> thread::JoinHandle<ReconnectOutcome> {
+    let endpoint = broker_endpoint.to_string();
+    let service = service.to_string();
+    let negotiations = Arc::clone(negotiations);
+    thread::spawn(move || round_trip(&endpoint, &service, &negotiations))
+}
+
+/// The PID and bind-gate files of `gated-bind-` and `exit-early-` fixtures.
+/// Dropping this removes the gates, which is what ends a served fixture.
+struct Gates(Vec<String>);
+
+impl Gates {
+    fn new(services: impl IntoIterator<Item = String>) -> Self {
+        Self(services.into_iter().collect())
+    }
+
+    fn file(service: &str, extension: &str) -> std::path::PathBuf {
+        daemon_identity_path(service).with_extension(extension)
+    }
+
+    fn open(&self, service: &str) {
+        let gate = Self::file(service, "bind-gate");
+        std::fs::create_dir_all(gate.parent().expect("runtime dir")).expect("runtime dir");
+        std::fs::write(gate, b"").expect("open bind gate");
+    }
+
+    fn spawned(&self, service: &str) -> bool {
+        std::fs::read_to_string(Self::file(service, "fixture-pid"))
+            .is_ok_and(|pid| pid.parse::<u32>().is_ok())
+    }
+
+    fn await_spawned(&self, service: &str) {
+        let deadline = Instant::now() + DEADLINE;
+        while !self.spawned(service) {
+            assert!(Instant::now() < deadline, "{service} was never spawned");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn pid(&self, service: &str) -> u32 {
+        self.await_spawned(service);
+        std::fs::read_to_string(Self::file(service, "fixture-pid"))
+            .expect("fixture PID")
+            .parse()
+            .expect("numeric fixture PID")
+    }
+}
+
+impl Drop for Gates {
+    fn drop(&mut self) {
+        for service in &self.0 {
+            let identity_path = daemon_identity_path(service);
+            if let Some(identity) = read_daemon_identity_file(&identity_path) {
+                if let Ok(endpoint) = IpcEndpoint::new(identity.ipc_endpoint.path) {
+                    let _ = endpoint.retire();
+                }
+            }
+            remove_daemon_identity_file(&identity_path);
+            let _ = std::fs::remove_file(Self::file(service, "fixture-pid"));
+            let _ = std::fs::remove_file(Self::file(service, "bind-gate"));
+        }
+    }
+}
+
+struct LaunchBroker {
+    endpoint: String,
+    server: thread::JoinHandle<Result<(), running_process::broker::server::BrokerServeError>>,
+    _definitions: tempfile::TempDir,
+}
+
+impl LaunchBroker {
+    fn start<'a>(services: impl IntoIterator<Item = &'a str>) -> Self {
+        let definitions = install_service_definitions(services);
+        let endpoint = crate::socket_common::unique_socket_name("slow-launch-broker");
+        let config = BrokerLaunchServeConfig::unbounded(&endpoint)
+            .with_service_definition_dir(definitions.path().join("services"));
+        let server = thread::spawn(move || serve_launching_backends(config));
+        let broker = Self {
+            endpoint,
+            server,
+            _definitions: definitions,
+        };
+        let deadline = Instant::now() + DEADLINE;
+        while send_admin_request(&broker.endpoint, admin(AdminVerb::Status)).is_err() {
+            assert!(Instant::now() < deadline, "launch broker did not bind");
+            thread::sleep(Duration::from_millis(10));
+        }
+        broker
+    }
+
+    fn status(&self) {
+        send_admin_request(&self.endpoint, admin(AdminVerb::Status)).expect("broker status");
+    }
+
+    fn shutdown(self) {
+        send_admin_request(&self.endpoint, admin(AdminVerb::Shutdown)).expect("broker shutdown");
+        self.server
+            .join()
+            .expect("launch broker thread")
+            .expect("launch broker serve result");
+    }
+}
+
+fn admin(verb: AdminVerb) -> AdminRequest {
+    AdminRequest {
+        verb: verb as i32,
+        json: true,
+        drain_deadline_ms: 0,
+        service_name: String::new(),
+        output_path: String::new(),
+    }
 }
 
 fn request_via_v2(service: &str, expected_endpoint: &str) -> u32 {

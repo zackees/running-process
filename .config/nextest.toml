@@ -72,6 +72,17 @@ status-level = "pass"
 [test-groups]
 pty-mitm-substrate = { max-threads = 1 }
 
+# The trybuild harness runs a nested cargo build of the whole dev graph. On the
+# macOS runners, tests started beside it produced no output and were killed
+# after 120 s along with it (run 52920742046), so it runs alone.
+[[profile.default.overrides]]
+filter = 'binary(broker) and test(/^brokered_backend_ui::/)'
+threads-required = "num-test-threads"
+
+[[profile.ci.overrides]]
+filter = 'binary(broker) and test(/^brokered_backend_ui::/)'
+threads-required = "num-test-threads"
+
 [[profile.default.overrides]]
 filter = 'binary(pty) and (test(/^pty_mitm_stdin_test::/) or test(/^pty_mitm_paste_test::/))'
 test-group = 'pty-mitm-substrate'

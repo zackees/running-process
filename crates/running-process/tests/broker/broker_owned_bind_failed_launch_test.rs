@@ -76,7 +76,11 @@ fn a_failed_launch_leaves_no_socket_behind() {
 
     let launcher = CommandBackendLauncher::new("0123456789abcdef");
     let dir = endpoint_dir();
-    std::fs::create_dir_all(&dir).ok();
+    // Owner-only, as a broker creates it: backends share this directory and
+    // one that binds for itself refuses a wider mode.
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&dir)
+        .ok();
     let sockets_before = broker_sockets(&dir);
 
     let result = launcher.launch(&request);

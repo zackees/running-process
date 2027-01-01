@@ -902,9 +902,12 @@ mod tests {
             return SocketCleanup(None);
         }
         let path = std::path::Path::new(socket_path);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        // Owner-only, as a broker creates it. On macOS this directory also
+        // holds backend endpoints, and a daemon refuses to bind in a shared one.
+        if let Some(root) = path.parent().and_then(std::path::Path::parent) {
+            let _ = std::fs::create_dir_all(root);
         }
+        let _ = test_endpoint(socket_path).ensure_owner_private_parent();
         let _ = std::fs::remove_file(path);
         SocketCleanup(Some(path.to_path_buf()))
     }

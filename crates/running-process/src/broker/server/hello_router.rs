@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::broker::capabilities::LAUNCH_SLOTS_BUSY_REASON;
 use crate::broker::protocol::{
     hello_reply::Result as HelloReplyResult, ErrorCode, Frame, HelloReply, Refused,
     ServiceDefinition, PROTOCOL_VERSION,
@@ -36,6 +37,43 @@ pub struct HelloRouter<'a> {
     spawn_coordinator: Option<&'a Mutex<SpawnCoordinator>>,
     backend_launcher: Option<&'a dyn BackendLauncher>,
     session_tokens: Option<&'a Mutex<SessionTokenAuthority>>,
+    launch_slots: Option<&'a LaunchSlots>,
+}
+
+/// Cap on backend launches running at once. A launch occupies the thread that
+/// handles its Hello until the backend binds, so a server with a fixed worker
+/// pool keeps the cap below the pool size.
+pub(super) struct LaunchSlots {
+    free: Mutex<usize>,
+}
+
+impl LaunchSlots {
+    pub(super) fn new(limit: usize) -> Self {
+        Self {
+            free: Mutex::new(limit),
+        }
+    }
+
+    fn take(&self) -> Option<LaunchSlot<'_>> {
+        let mut free = self
+            .free
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *free = free.checked_sub(1)?;
+        Some(LaunchSlot(self))
+    }
+}
+
+struct LaunchSlot<'a>(&'a LaunchSlots);
+
+impl Drop for LaunchSlot<'_> {
+    fn drop(&mut self) {
+        *self
+            .0
+            .free
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +94,7 @@ impl<'a> HelloRouter<'a> {
             spawn_coordinator: None,
             backend_launcher: None,
             session_tokens: None,
+            launch_slots: None,
         }
     }
 
@@ -71,6 +110,7 @@ impl<'a> HelloRouter<'a> {
             spawn_coordinator: None,
             backend_launcher: None,
             session_tokens: None,
+            launch_slots: None,
         }
     }
 
@@ -86,6 +126,12 @@ impl<'a> HelloRouter<'a> {
     /// Attach a launcher used to satisfy verified backend registry misses.
     pub fn with_backend_launcher(mut self, backend_launcher: &'a dyn BackendLauncher) -> Self {
         self.backend_launcher = Some(backend_launcher);
+        self
+    }
+
+    /// Refuse a launch, retryably, while `launch_slots` are all in use.
+    pub(super) fn with_launch_slots(mut self, launch_slots: &'a LaunchSlots) -> Self {
+        self.launch_slots = Some(launch_slots);
         self
     }
 
@@ -212,6 +258,13 @@ impl<'a> HelloRouter<'a> {
         service_definition: &ServiceDefinition,
         trace_context: &TraceContext,
     ) -> Result<RegisteredBackend, Refused> {
+        // Taken before `begin_spawn` so a refusal here costs no spawn budget.
+        let _slot = match self.launch_slots {
+            Some(slots) => Some(slots.take().ok_or_else(|| {
+                refused(ErrorCode::ErrorRateLimited, LAUNCH_SLOTS_BUSY_REASON, 1_000)
+            })?),
+            None => None,
+        };
         self.begin_spawn(key.clone())?;
 
         let Some(backend_launcher) = self.backend_launcher else {

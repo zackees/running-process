@@ -48,9 +48,17 @@ impl Endpoint {
         }
     }
 
+    /// Create the missing directories above the endpoint, owner-only: a
+    /// daemon that binds for itself refuses a parent that others can enter.
+    /// Directories that already exist keep their mode.
     pub fn ensure_parent_exists(&self) -> io::Result<()> {
+        use std::os::unix::fs::DirBuilderExt as _;
+
         if let Some(parent) = std::path::Path::new(&self.0).parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)?;
         }
         Ok(())
     }
