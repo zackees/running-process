@@ -61,12 +61,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 0be03ae22910d4dbcae02a4211e305dc239fb508
           path: .ci-lint
           sparse-checkout: ci_lint
           persist-credentials: false
       - name: Local gate attestation
         id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: PYTHONPATH=.ci-lint python3 -m ci_lint local-gate verify --repo . --trust --github-output
 
   conpty-lint:
