@@ -19,6 +19,9 @@ def test_push_runs_pinned_prooft_and_keeps_its_exit_code(tmp_path: Path, exit_co
     stub = tmp_path / "uvx"
     stub.write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/argv"\nexit {exit_code}\n')
     stub.chmod(0o755)
+    uv = tmp_path / "uv"
+    uv.write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/uv-argv"\n')
+    uv.chmod(0o755)
     env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
 
     result = subprocess.run([str(PUSH), "--no-pr"], cwd=tmp_path, env=env, check=False)
@@ -29,3 +32,6 @@ def test_push_runs_pinned_prooft_and_keeps_its_exit_code(tmp_path: Path, exit_co
     assert argv[1].startswith("git+https://github.com/forge-ci/prooft@")
     assert len(argv[1].rsplit("@", 1)[1]) == 40
     assert argv[2:] == ["prooft", "--push", "--no-pr"]
+    sync = (tmp_path / "uv-argv").read_text().split()
+    assert sync[:2] == ["sync", "--frozen"]
+    assert "--no-install-project" in sync
