@@ -12,6 +12,9 @@ pub use crate::{
     IpcPeerIdentitySource as PeerIdentitySource, IpcStream as Stream,
 };
 
+#[cfg(feature = "ipc")]
+pub use crate::{legacy_receive_handoff, LegacyAdoptedConnection, LegacyHandoffReceipt};
+
 /// Opaque platform attachment created while transferring an accepted IPC
 /// connection to a backend process.
 ///

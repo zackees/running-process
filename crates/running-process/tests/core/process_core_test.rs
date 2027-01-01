@@ -46,6 +46,9 @@ use running_process::{
 #[cfg(unix)]
 use running_process::{run_std_command_bounded_with_options, BoundedRunOptions};
 
+#[cfg(target_os = "linux")]
+const OWNER_DEATH_HELPER_ENV: &str = "RUNNING_PROCESS_BOUNDED_OWNER_DEATH_HELPER";
+
 fn stdio_scripted() -> String {
     let exe = std::env::current_exe().expect("current test executable");
     let profile = exe
@@ -318,11 +321,7 @@ fn bounded_std_command_owner_death_composes_with_user_pre_exec_and_group_policy(
 #[cfg(target_os = "linux")]
 #[test]
 fn helper_force_killed_bounded_owner_reaps_child() {
-    if std::env::var("RUNNING_PROCESS_BOUNDED_OWNER_DEATH_HELPER")
-        .ok()
-        .as_deref()
-        != Some("1")
-    {
+    if std::env::var(OWNER_DEATH_HELPER_ENV).ok().as_deref() != Some("1") {
         return;
     }
 
@@ -356,7 +355,7 @@ fn bounded_std_command_owner_death_kills_child_after_owner_is_forced_down() {
             "helper_force_killed_bounded_owner_reaps_child",
         ))
         .arg("--nocapture")
-        .env("RUNNING_PROCESS_BOUNDED_OWNER_DEATH_HELPER", "1")
+        .env(OWNER_DEATH_HELPER_ENV, "1")
         .env("RUNNING_PROCESS_BOUNDED_OWNER_DEATH_PID_FILE", &pid_file)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1211,16 +1210,19 @@ time.sleep(60)";
     let grandchild_pid = grandchild_pid.expect("did not observe GRANDCHILD_PID line");
     // Crank the safety-net drain deadline way up so the only way
     // kill() can return fast is via the CancelIoEx fast path.
-    let prior = env::var_os("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS");
-    env::set_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS", "5000");
+    let prior = env::var_os(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name);
+    env::set_var(
+        running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name,
+        "5000",
+    );
 
     let kill_start = Instant::now();
     let kill_result = process.kill();
     let kill_elapsed = kill_start.elapsed();
 
     match prior {
-        Some(v) => env::set_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS", v),
-        None => env::remove_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS"),
+        Some(v) => env::set_var(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name, v),
+        None => env::remove_var(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name),
     }
 
     kill_result.expect("kill() returned an error");
@@ -1470,8 +1472,11 @@ sys.exit(0)";
     // Use a generous drain grace so the behaviour under test (no eager
     // cancel of the reader on natural exit) is checked deterministically,
     // decoupled from grandchild-startup latency under CI load.
-    let prior = std::env::var_os("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS");
-    std::env::set_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS", "15000");
+    let prior = std::env::var_os(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name);
+    std::env::set_var(
+        running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name,
+        "15000",
+    );
 
     let process = NativeProcess::new(config(
         CommandSpec::Argv(vec!["python".into(), "-c".into(), script.into()]),
@@ -1501,8 +1506,8 @@ sys.exit(0)";
     let _ = process.wait(Some(Duration::from_secs(5)));
 
     match prior {
-        Some(v) => std::env::set_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS", v),
-        None => std::env::remove_var("RUNNING_PROCESS_KILL_DRAIN_TIMEOUT_MS"),
+        Some(v) => std::env::set_var(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name, v),
+        None => std::env::remove_var(running_process::env_vars::KILL_DRAIN_TIMEOUT_MS.name),
     }
 
     assert!(

@@ -97,7 +97,7 @@ async fn backlog_accumulates_while_no_client_attached_and_replays_on_attach() {
             text1.contains("tick"),
             "first snapshot should already contain tick lines, got len={} text_preview={:?}",
             len1,
-            &text1.chars().take(80).collect::<String>()
+            text1.chars().take(80).collect::<String>()
         );
 
         // Wait again; backlog should grow because the emitter keeps printing
@@ -127,7 +127,7 @@ async fn backlog_accumulates_while_no_client_attached_and_replays_on_attach() {
             attach_text.contains("tick"),
             "attach initial_backlog should contain tick lines, got len={} preview={:?}",
             attachment.initial_backlog.len(),
-            &attach_text.chars().take(80).collect::<String>()
+            attach_text.chars().take(80).collect::<String>()
         );
 
         // After attach drains the buffer, a fresh snapshot should be smaller

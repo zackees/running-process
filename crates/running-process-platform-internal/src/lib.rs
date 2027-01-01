@@ -77,6 +77,8 @@ cfg_select! {
     target_os = "windows" => {
         mod platform_win;
         pub(crate) use platform_win as platform_imp;
+        /// Caller-owned native handle types for sinks that accept one.
+        pub use std::os::windows::io::{AsRawHandle, RawHandle};
     }
     target_os = "linux" => {
         mod platform_linux;
@@ -196,6 +198,8 @@ pub use platform_imp::{
     IpcInheritedListener, IpcListener, IpcListenerNonblockingMode, IpcPeerIdentity,
     IpcPeerIdentitySource, IpcStream,
 };
+#[cfg(feature = "ipc")]
+pub use platform_imp::{legacy_receive_handoff, LegacyAdoptedConnection, LegacyHandoffReceipt};
 
 #[cfg(feature = "private-dir")]
 pub use platform_imp::{

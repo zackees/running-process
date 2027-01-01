@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
+const CAPABILITY_EXPORT_DIR_ENV: &str = "RUNNING_PROCESS_TERMINAL_CAPABILITY_EXPORT_DIR";
+
 #[derive(Clone)]
 struct Case {
     name: &'static str,
@@ -212,7 +214,7 @@ fn export_aggregate(rows: &[serde_json::Value]) {
 }
 
 fn export_dir() -> Option<PathBuf> {
-    std::env::var_os("RUNNING_PROCESS_TERMINAL_CAPABILITY_EXPORT_DIR")
+    std::env::var_os(CAPABILITY_EXPORT_DIR_ENV)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }

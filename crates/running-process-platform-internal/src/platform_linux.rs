@@ -146,6 +146,9 @@ pub use executable::{
 #[cfg(feature = "ipc")]
 #[path = "platform_linux/ipc.rs"]
 pub(crate) mod ipc;
+#[cfg(feature = "ipc")]
+#[path = "platform_linux/ipc_handoff_backend.rs"]
+mod ipc_handoff_backend;
 #[cfg(feature = "private-dir")]
 #[path = "platform_linux/ipc_private_dir.rs"]
 mod ipc_private_dir;
@@ -159,6 +162,10 @@ pub use ipc::{
     InheritedListener as IpcInheritedListener, Listener as IpcListener,
     ListenerNonblockingMode as IpcListenerNonblockingMode, PeerIdentity as IpcPeerIdentity,
     PeerIdentitySource as IpcPeerIdentitySource, Stream as IpcStream,
+};
+#[cfg(feature = "ipc")]
+pub use ipc_handoff_backend::{
+    legacy_receive_handoff, LegacyAdoptedConnection, LegacyHandoffReceipt,
 };
 #[cfg(feature = "ipc")]
 pub const LEGACY_SCM_RIGHTS_TRANSPORT_SUPPORTED: bool = true;

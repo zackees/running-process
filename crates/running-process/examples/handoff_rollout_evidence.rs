@@ -81,6 +81,9 @@ use running_process::broker::server::{
     service_definition_path, BrokerInstanceKey, BrokerServeConfig, HandoffToken, HandoffTokenStore,
     HANDOFF_TOKEN_BYTES,
 };
+use running_process_platform_internal::platform::ipc::{
+    endpoint_is_filesystem_backed, legacy_receive_handoff,
+};
 
 const SERVICE_NAME: &str = "zccache";
 const SERVICE_VERSION: &str = "1.11.20";
@@ -620,104 +623,14 @@ fn respond_accept<S: Write>(stream: &mut S, offer: HandoffOffer) -> io::Result<(
     Ok(())
 }
 
-#[cfg(windows)]
+/// Serve one broker handoff: take whatever travels ahead of the offer frame,
+/// ACK the offer, then prove the adopted connection reaches the client.
 fn serve_one_handoff(stream: &mut interprocess::local_socket::Stream) -> io::Result<()> {
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
-
+    let receipt = legacy_receive_handoff(stream)?;
     let offer = read_handoff_offer(stream).map_err(io::Error::other)?;
-    let handle_value = offer.handle_value;
+    let offered_value = offer.handle_value;
     respond_accept(stream, offer)?;
-    // Adopt the handle the broker duplicated for the backend and prove it
-    // serves the client's connection. The pipe was created overlapped by
-    // the broker's listener, so the byte exchange uses explicit
-    // OVERLAPPED I/O on the raw handle.
-    let adopted = unsafe { OwnedHandle::from_raw_handle(handle_value as RawHandle) };
-    let mut probe = [0_u8; 1];
-    overlapped_transfer(adopted.as_raw_handle(), &mut probe, false)?;
-    if probe != [CLIENT_PROBE] {
-        return Err(io::Error::other(
-            "unexpected probe byte on adopted connection",
-        ));
-    }
-    overlapped_transfer(adopted.as_raw_handle(), &mut [BACKEND_REPLY], true)?;
-    Ok(())
-}
-
-/// One blocking overlapped read (`write == false`) or write (`write ==
-/// true`) on a duplicated overlapped pipe handle.
-#[cfg(windows)]
-fn overlapped_transfer(
-    handle: std::os::windows::io::RawHandle,
-    buffer: &mut [u8],
-    write: bool,
-) -> io::Result<()> {
-    use winapi::shared::winerror::ERROR_IO_PENDING;
-    use winapi::um::errhandlingapi::GetLastError;
-    use winapi::um::fileapi::{ReadFile, WriteFile};
-    use winapi::um::handleapi::CloseHandle;
-    use winapi::um::ioapiset::GetOverlappedResult;
-    use winapi::um::minwinbase::OVERLAPPED;
-    use winapi::um::synchapi::CreateEventW;
-
-    unsafe {
-        let event = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-        if event.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let mut overlapped: OVERLAPPED = std::mem::zeroed();
-        overlapped.hEvent = event;
-        let mut transferred = 0_u32;
-        let immediate = if write {
-            WriteFile(
-                handle.cast(),
-                buffer.as_ptr().cast(),
-                buffer.len() as u32,
-                &mut transferred,
-                &mut overlapped,
-            )
-        } else {
-            ReadFile(
-                handle.cast(),
-                buffer.as_mut_ptr().cast(),
-                buffer.len() as u32,
-                &mut transferred,
-                &mut overlapped,
-            )
-        };
-        let result = if immediate != 0 {
-            Ok(())
-        } else if GetLastError() == ERROR_IO_PENDING {
-            if GetOverlappedResult(handle.cast(), &mut overlapped, &mut transferred, 1) != 0 {
-                Ok(())
-            } else {
-                Err(io::Error::last_os_error())
-            }
-        } else {
-            Err(io::Error::last_os_error())
-        };
-        CloseHandle(event);
-        result?;
-        if transferred as usize != buffer.len() {
-            return Err(io::Error::other("short overlapped pipe transfer"));
-        }
-        Ok(())
-    }
-}
-
-#[cfg(unix)]
-fn serve_one_handoff(stream: &mut interprocess::local_socket::Stream) -> io::Result<()> {
-    use std::os::fd::{AsFd, AsRawFd, FromRawFd};
-    use std::os::unix::net::UnixStream;
-
-    // The fd plus token ride SCM_RIGHTS on the same handoff connection
-    // that then carries the offer frame.
-    let socket_fd = match &*stream {
-        interprocess::local_socket::Stream::UdSocket(socket) => socket.as_fd().as_raw_fd(),
-    };
-    let (received_fd, _token) = recv_fd_and_token(socket_fd)?;
-    let offer = read_handoff_offer(stream).map_err(io::Error::other)?;
-    respond_accept(stream, offer)?;
-    let mut adopted = unsafe { UnixStream::from_raw_fd(received_fd) };
+    let mut adopted = receipt.adopt(offered_value)?;
     let mut probe = [0_u8; 1];
     adopted.read_exact(&mut probe)?;
     if probe != [CLIENT_PROBE] {
@@ -726,39 +639,6 @@ fn serve_one_handoff(stream: &mut interprocess::local_socket::Stream) -> io::Res
         ));
     }
     adopted.write_all(&[BACKEND_REPLY])
-}
-
-#[cfg(unix)]
-fn recv_fd_and_token(
-    socket_fd: std::os::fd::RawFd,
-) -> io::Result<(std::os::fd::RawFd, [u8; HANDOFF_TOKEN_BYTES])> {
-    let mut token = [0_u8; HANDOFF_TOKEN_BYTES];
-    let mut iov = libc::iovec {
-        iov_base: token.as_mut_ptr().cast(),
-        iov_len: token.len(),
-    };
-    let mut control =
-        vec![0_u8; unsafe { libc::CMSG_SPACE(std::mem::size_of::<libc::c_int>() as _) as usize }];
-    let mut message = unsafe { std::mem::zeroed::<libc::msghdr>() };
-    message.msg_iov = &mut iov;
-    message.msg_iovlen = 1;
-    message.msg_control = control.as_mut_ptr().cast();
-    message.msg_controllen = control.len() as _;
-
-    let received = unsafe { libc::recvmsg(socket_fd, &mut message, 0) };
-    if received as usize != token.len() {
-        return Err(io::Error::other("short SCM_RIGHTS handoff read"));
-    }
-    let header = unsafe { libc::CMSG_FIRSTHDR(&message) };
-    if header.is_null() {
-        return Err(io::Error::other("missing SCM_RIGHTS control message"));
-    }
-    unsafe {
-        if (*header).cmsg_level != libc::SOL_SOCKET || (*header).cmsg_type != libc::SCM_RIGHTS {
-            return Err(io::Error::other("unexpected handoff control message"));
-        }
-        Ok((*libc::CMSG_DATA(header).cast::<libc::c_int>(), token))
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -774,14 +654,7 @@ fn unique_socket_name(deployment_dir: &Path, label: &str) -> String {
         .expect("system clock")
         .as_nanos();
 
-    #[cfg(windows)]
-    {
-        let _ = deployment_dir;
-        format!("rpb-v1-{label}-{}-{suffix}", std::process::id())
-    }
-
-    #[cfg(unix)]
-    {
+    if endpoint_is_filesystem_backed() {
         let short_suffix = suffix % 1_000_000_000;
         deployment_dir
             .join(format!(
@@ -790,14 +663,15 @@ fn unique_socket_name(deployment_dir: &Path, label: &str) -> String {
             ))
             .to_string_lossy()
             .into_owned()
+    } else {
+        format!("rpb-v1-{label}-{}-{suffix}", std::process::id())
     }
 }
 
 /// Bind a fresh listener on `socket_name`, clearing any stale Unix socket
 /// file first.
 fn bind_socket(socket_name: &str) -> io::Result<interprocess::local_socket::Listener> {
-    #[cfg(unix)]
-    {
+    if endpoint_is_filesystem_backed() {
         let path = std::path::Path::new(socket_name);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -810,11 +684,7 @@ fn bind_socket(socket_name: &str) -> io::Result<interprocess::local_socket::List
 }
 
 fn cleanup_socket(socket_name: &str) {
-    #[cfg(unix)]
-    {
+    if endpoint_is_filesystem_backed() {
         let _ = std::fs::remove_file(socket_name);
     }
-
-    #[cfg(windows)]
-    let _ = socket_name;
 }

@@ -14,8 +14,11 @@ struct HelloTimeoutOverride(Option<std::ffi::OsString>);
 
 impl HelloTimeoutOverride {
     fn new(timeout_ms: &str) -> Self {
-        let previous = std::env::var_os("RUNNING_PROCESS_BROKER_HELLO_TIMEOUT_MS");
-        std::env::set_var("RUNNING_PROCESS_BROKER_HELLO_TIMEOUT_MS", timeout_ms);
+        let previous = std::env::var_os(running_process::env_vars::BROKER_HELLO_TIMEOUT_MS.name);
+        std::env::set_var(
+            running_process::env_vars::BROKER_HELLO_TIMEOUT_MS.name,
+            timeout_ms,
+        );
         Self(previous)
     }
 }
@@ -23,10 +26,11 @@ impl HelloTimeoutOverride {
 impl Drop for HelloTimeoutOverride {
     fn drop(&mut self) {
         match self.0.take() {
-            Some(previous) => {
-                std::env::set_var("RUNNING_PROCESS_BROKER_HELLO_TIMEOUT_MS", previous)
-            }
-            None => std::env::remove_var("RUNNING_PROCESS_BROKER_HELLO_TIMEOUT_MS"),
+            Some(previous) => std::env::set_var(
+                running_process::env_vars::BROKER_HELLO_TIMEOUT_MS.name,
+                previous,
+            ),
+            None => std::env::remove_var(running_process::env_vars::BROKER_HELLO_TIMEOUT_MS.name),
         }
     }
 }

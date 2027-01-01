@@ -17,7 +17,7 @@
 //! 2. route it through the sync `responder` to a `HelloReply`;
 //! 3. write the framed reply back;
 //! 4. on a negotiated SESSION, hand the **same** connection to
-//!    [`relay_local_socket_session`](crate::broker::session_relay::relay_local_socket_session), which
+//!    [`relay_local_socket_session`], which
 //!    dials the daemon SESSION endpoint and proxies bytes both ways.
 //!
 //! # Peer-credential enforcement

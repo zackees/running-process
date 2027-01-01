@@ -11,12 +11,12 @@
 //! adoption is intentionally out of scope here (the PTY master handle cannot
 //! be re-acquired by a new daemon process without a kernel-side broker).
 
+#[cfg(windows)]
+use running_process_platform_internal::RawHandle;
 use std::collections::{HashMap, VecDeque};
 use std::io;
 #[cfg(unix)]
 use std::os::fd::RawFd;
-#[cfg(windows)]
-use std::os::windows::io::RawHandle;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;

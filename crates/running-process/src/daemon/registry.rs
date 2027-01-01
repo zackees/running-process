@@ -133,7 +133,7 @@ impl Registry {
         let mut stale_keys = Vec::new();
         let mut system = System::new();
 
-        for (&(pid, created_at_ms), _entry) in processes.iter() {
+        for &(pid, created_at_ms) in processes.keys() {
             let sysinfo_pid = Pid::from_u32(pid);
             system.refresh_processes_specifics(
                 sysinfo::ProcessesToUpdate::Some(&[sysinfo_pid]),
@@ -324,7 +324,7 @@ impl Registry {
 
         {
             let processes = self.processes.lock().unwrap();
-            for (&(pid, created_at_ms), _entry) in processes.iter() {
+            for &(pid, created_at_ms) in processes.keys() {
                 let sysinfo_pid = Pid::from_u32(pid);
                 system.refresh_processes_specifics(
                     sysinfo::ProcessesToUpdate::Some(&[sysinfo_pid]),
