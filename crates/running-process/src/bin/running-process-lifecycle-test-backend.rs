@@ -30,6 +30,10 @@ use running_process::env_vars;
 const LIFECYCLE_TEST_PAYLOAD_PROTOCOL: u32 = 0xF824;
 const SLOW_BIND_SERVICE_PREFIX: &str = "slow-bind-";
 const SLOW_BIND_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+const GATED_BIND_SERVICE_PREFIX: &str = "gated-bind-";
+const EXIT_EARLY_SERVICE_PREFIX: &str = "exit-early-";
+/// A gated backend nobody releases exits on its own instead of leaking.
+const GATE_ABANDONED_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn main() -> ExitCode {
     match run() {
@@ -56,6 +60,28 @@ fn run() -> io::Result<()> {
     if service_name.starts_with(SLOW_BIND_SERVICE_PREFIX) {
         std::thread::sleep(SLOW_BIND_DELAY);
     }
+    // These two report their PID so a test can check what became of them.
+    let gated = service_name.starts_with(GATED_BIND_SERVICE_PREFIX);
+    let exits_early = service_name.starts_with(EXIT_EARLY_SERVICE_PREFIX);
+    if gated || exits_early {
+        ensure_private_dir(&broker_v2_runtime_dir())?;
+        let marker = daemon_identity_path(&service_name);
+        std::fs::write(
+            marker.with_extension("fixture-pid"),
+            std::process::id().to_string(),
+        )?;
+        if exits_early {
+            return Err(io::Error::other("exiting before bind, as requested"));
+        }
+        // Bind only once the test creates the gate file.
+        let started = std::time::Instant::now();
+        while !marker.with_extension("bind-gate").exists() {
+            if started.elapsed() > GATE_ABANDONED_AFTER {
+                return Err(io::Error::other("bind gate was never opened"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
 
     let listener = match broker_owned_bind::recover_from_env()? {
         Some(listener) => listener,
@@ -66,6 +92,17 @@ fn run() -> io::Result<()> {
     let runtime_dir = broker_v2_runtime_dir();
     ensure_private_dir(&runtime_dir)?;
     write_daemon_identity_file(&daemon_identity_path(&service_name), &daemon)?;
+
+    // A released gated backend lives until the test removes its gate.
+    if service_name.starts_with(GATED_BIND_SERVICE_PREFIX) {
+        let gate = daemon_identity_path(&service_name).with_extension("bind-gate");
+        std::thread::spawn(move || {
+            while gate.exists() {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            std::process::exit(0);
+        });
+    }
 
     let mux = BackendEndpointMux::new(
         daemon,

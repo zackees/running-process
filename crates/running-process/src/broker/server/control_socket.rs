@@ -77,6 +77,9 @@ impl ControlSocketConnectionLimit {
 }
 
 const LAUNCH_CONTROL_SOCKET_WORKERS: usize = 8;
+/// Two workers are never given to a launch, so status requests and Hellos for
+/// running backends are still handled while backends are slow to bind.
+pub(super) const MAX_CONCURRENT_LAUNCHES: usize = LAUNCH_CONTROL_SOCKET_WORKERS - 2;
 
 /// Handle one already-accepted broker control connection.
 pub fn handle_control_connection_with_peer_policy<S, R, F>(

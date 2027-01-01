@@ -24,12 +24,12 @@ use super::connection::{BrokerConnectionError, PeerCredentialPolicy};
 use super::control_socket::{
     serve_control_socket_connections_with_limit_policy_post_hello_opaque,
     serve_launch_control_socket_connections_concurrently, ControlSocketConnectionLimit,
-    ControlSocketError,
+    ControlSocketError, MAX_CONCURRENT_LAUNCHES,
 };
 use super::fd_pressure::FdPressureGuard;
 use super::handoff_serve::{try_complete_negotiated_handoff_opaque, ServeHandoffContext};
 use super::hello_handler::{HelloHandler, HelloHandlerError};
-use super::hello_router::HelloRouter;
+use super::hello_router::{HelloRouter, LaunchSlots};
 use super::instance::{BrokerInstanceError, BrokerInstanceKey};
 use super::service_def_loader::{service_definition_dir, ServiceDefinitionError};
 use super::spawn_coordinator::SpawnCoordinator;
@@ -262,9 +262,11 @@ pub fn serve_launching_backends_with_launcher(
     let loader = CombinedServiceDefinitionLoader::new(&config.service_definition_dir);
     let registry = Mutex::new(BackendRegistry::new());
     let spawn_coordinator = Mutex::new(SpawnCoordinator::new());
+    let launch_slots = LaunchSlots::new(MAX_CONCURRENT_LAUNCHES);
     let router = HelloRouter::with_lifecycle_monitor(&loader, &registry)
         .with_spawn_coordinator(&spawn_coordinator)
-        .with_backend_launcher(launcher);
+        .with_backend_launcher(launcher)
+        .with_launch_slots(&launch_slots);
     let peer_policy =
         PeerCredentialPolicy::current_user().ok_or(BrokerServeError::PeerPolicyUnavailable)?;
     let started_at = Instant::now();

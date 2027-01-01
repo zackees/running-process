@@ -169,12 +169,18 @@ impl BackendLauncher for CommandBackendLauncher {
         }
         .map_err(BackendLaunchError::Spawn)?;
 
-        let daemon = daemon_identity_for_spawned_process(
+        let daemon = match daemon_identity_for_spawned_process(
             child.id(),
             binary_path,
             endpoint.clone(),
             self.idle_timeout_secs,
-        )?;
+        ) {
+            Ok(daemon) => daemon,
+            Err(err) => {
+                kill_and_reap(&mut child);
+                return Err(err.into());
+            }
+        };
 
         match probe_once_bound(request.key, &endpoint, &daemon, &mut child) {
             Ok(handle) => {
@@ -190,7 +196,7 @@ impl BackendLauncher for CommandBackendLauncher {
                 Ok(handle)
             }
             Err(err) => {
-                let _ = child.kill();
+                kill_and_reap(&mut child);
                 // `inherited` drops here with its reclaim guard still armed,
                 // so the socket file goes with it. Nothing is serving that
                 // endpoint — the child we just killed was the only candidate.
@@ -207,6 +213,15 @@ impl BackendLauncher for CommandBackendLauncher {
 /// Unix socket that is absent or not yet listening). Only those answers are
 /// retried, and only while the child is alive; every other probe failure is
 /// final.
+/// End a child whose launch failed. Dropping the handle does not reap it.
+fn kill_and_reap(child: &mut DaemonChild) {
+    // Wait only after a kill that was accepted, so this cannot block on a
+    // child that is still running.
+    if child.kill().is_ok() {
+        let _ = child.wait();
+    }
+}
+
 fn probe_once_bound(
     key: &BackendKey,
     endpoint: &Endpoint,
