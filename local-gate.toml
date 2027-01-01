@@ -1,4 +1,4 @@
-# ./attest runs the pinned verifier from a clean commit.
+# `ci-lint local-gate run` (README) runs this from a clean commit.
 [gate]
 run = ["soldr", "lint", "--check", "--cross-dylint", "--lib", "--bins"]
 verify = "ci.yml:ci-mode"

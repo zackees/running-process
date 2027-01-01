@@ -598,10 +598,15 @@ For status-preserving one-shot process capture on that substrate, see
 
 ### Source-bound Linux quick gate
 
-To let CI skip its lint job, commit your changes and run `./attest` from a clean
-worktree. It runs the pinned verifier's local gate, which is `soldr lint
---check --cross-dylint --lib --bins`, and records tree-bound evidence on the
-commit. This is optional: an unattested PR, and any PR that changes a protected
+To let CI skip its lint job, commit your changes and run the pinned verifier's
+local gate from a clean worktree:
+
+```bash
+uvx --from git+https://github.com/forge-ci/ci.yml@659f0684647f41a63c6f91b02477453d83527f8d ci-lint local-gate run
+```
+
+It runs `soldr lint --check --cross-dylint --lib --bins` and records tree-bound
+evidence on the commit. This is optional: an unattested PR, and any PR that changes a protected
 CI surface, runs the same command on a hosted runner. A lint proof never skips
 tests. One in ten otherwise trusted heads still runs lint remotely for audit.
 

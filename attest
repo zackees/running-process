@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")"
-uv sync --frozen --inexact --group dev --no-install-project --python 3.11
-pin=$(uv run --no-project --python 3.11 python -c 'import tomllib; print(tomllib.load(open("ci.toml", "rb"))["linter"])')
-gate=(uvx --from "git+https://github.com/$pin" ci-lint local-gate run)
-
-"${gate[@]}" "$@"

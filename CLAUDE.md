@@ -101,17 +101,14 @@ uv run --no-sync python -m ci guard-kernel-substrate  # resolver dependency cont
 uv run --no-sync python -m ci lint            # what `./lint` wraps
 ```
 
-**CI tiers.** Every PR runs the Linux x64 suite and the repository contracts
-(`ci.lint --guards-only`). Lint is `soldr lint --check --cross-dylint --lib
---bins`: Ruff, Pyrighter, shell checks, rustfmt, and Clippy plus both Dylint
-libraries on all six targets. Attestation is optional. Run `./attest` on a
-clean commit to record tree-bound evidence, and CI skips its lint job when the
-base policy trusts that proof. Without one (including forks and changes to a
-protected CI surface) CI runs the same `soldr lint` itself. Main runs lint and
-tests. Scheduled and full manual runs cover the native matrix, musl, coverage
-and all features. Native output shutdown, independent spawn and fuzz smoke run
-on path-filtered main pushes and by dispatch.
-GitHub requires organization ownership to enable its native merge queue.
+**CI tiers.** Every PR runs the Linux x64 suite and the repository contracts.
+Lint is `soldr lint --check --cross-dylint --lib --bins` (Python, shell,
+rustfmt, Clippy and both Dylint libraries on six targets). Attestation is
+optional: the pinned `ci-lint local-gate run` (see README) lets CI skip its lint
+job; otherwise, including forks and protected CI surfaces, CI runs it. Main
+runs lint and tests. Nightly and full dispatch cover the native matrix, musl,
+coverage. Shutdown, spawn and fuzz smoke run on
+path-filtered main pushes.
 
 **Feature-gated tests on Windows and macOS** (#1083). The quick suite uses
 default features. `.github/workflows/ci-all-features.yml` runs nightly and on a
