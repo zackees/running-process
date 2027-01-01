@@ -65,7 +65,9 @@ targets = [
 # the finished cdylibs after linking, outside zccache's staging directory.
 [workspace.metadata.soldr.lint]
 extra = [
-    ["uv", "run", "--no-sync", "python", "-m", "pyrighter", "--baselinemode", "lock"],
+    # prooft recognises a pyrighter step only in this position; `--no-sync`
+    # or `python -m` would leave python/all/pyrighter unattested.
+    ["uv", "run", "--no-project", "pyrighter", "--baselinemode", "lock"],
 ]
 
 [workspace.metadata.soldr.lint.python]
