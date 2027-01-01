@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::daemon_registration::protocol::CacheRoot;
+use crate::platform::fs::{file_identity, path_identity};
 
 const LABEL: &str = "running-process.retention";
 
@@ -114,8 +115,9 @@ impl Lease {
                 .truncate(false)
                 .open(path)?;
             match file.try_lock() {
-                // A cleanup pass may have removed the file we opened.
-                Ok(()) if path.exists() => return Ok(Self { _file: file }),
+                // A cleanup pass may have moved the file we opened away, and
+                // another daemon may already hold a new one at this path.
+                Ok(()) if is_current(&file, path) => return Ok(Self { _file: file }),
                 Ok(()) => {}
                 Err(TryLockError::WouldBlock) => std::thread::sleep(ACQUIRE_RETRY),
                 Err(TryLockError::Error(error)) => return Err(error),
@@ -132,9 +134,52 @@ impl Lease {
         }
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Some(Self { _file: file })),
+            Ok(()) if is_current(&file, path) => Ok(Some(Self { _file: file })),
+            Ok(()) => Err(io::Error::other("lease file was replaced")),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error),
         }
+    }
+}
+
+/// Whether the locked `file` is still the one `path` names. A lock on any
+/// other file protects nothing.
+fn is_current(file: &File, path: &Path) -> bool {
+    matches!(
+        (file_identity(file), path_identity(path)),
+        (Ok(Some(held)), Ok(Some(named))) if held == named
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_on_a_replaced_lease_file_is_not_accepted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("daemon.lease");
+        let orphan = File::create(&path).unwrap();
+        orphan.try_lock().unwrap();
+        assert!(is_current(&orphan, &path));
+
+        std::fs::rename(&path, tmp.path().join("renamed-away")).unwrap();
+        assert!(!is_current(&orphan, &path), "nothing is at the path");
+
+        File::create(&path).unwrap();
+        assert!(!is_current(&orphan, &path), "another file is at the path");
+    }
+
+    #[test]
+    fn an_orphaned_lock_leaves_the_path_free_for_one_real_holder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("daemon.lease");
+        let orphan = File::create(&path).unwrap();
+        orphan.try_lock().unwrap();
+        std::fs::rename(&path, tmp.path().join("renamed-away")).unwrap();
+
+        let _held = Lease::acquire(&path).unwrap();
+
+        assert!(Lease::acquire(&path).is_err());
     }
 }
