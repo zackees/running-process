@@ -71,7 +71,13 @@ fn prepare_test_socket(socket_name: &str) -> io::Result<()> {
     {
         let path = std::path::Path::new(socket_name);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            // Owner-only, as a broker creates it: backends share this directory
+            // and one that binds for itself refuses a wider mode.
+            std::os::unix::fs::DirBuilderExt::mode(
+                std::fs::DirBuilder::new().recursive(true),
+                0o700,
+            )
+            .create(parent)?;
         }
         let _ = std::fs::remove_file(path);
     }
