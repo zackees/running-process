@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Publish this branch with a lint proof: prooft runs the lanes declared in
+# ci-attestations.yml (plain `soldr lint`), writes the Ci-Attestation trailers,
+# pushes and opens or reuses the PR. CI then skips the proven lint job.
+# After a merge or rebase, run it again: a proof is bound to the exact tree.
+set -euo pipefail
+cd "$(dirname "$0")"
+exec uvx --from git+https://github.com/forge-ci/prooft@5e076ea5a698a6cc3bf971579da48833eed7873d prooft --push "$@"
