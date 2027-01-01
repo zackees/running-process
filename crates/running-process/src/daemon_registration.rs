@@ -30,8 +30,10 @@ pub(crate) use crate::daemon_registration_common::secure_dir;
 /// Declaring which roots expire with a version, and the daemon's lease.
 pub mod retention;
 
-#[cfg(feature = "client")]
 pub(crate) mod reclaim;
+
+/// Expiry of retired versions' state, run periodically by a broker.
+pub mod janitor;
 
 /// SHA-256 sealed v1 manifest persistence, default paths, and scanning.
 #[path = "broker/manifest.rs"]

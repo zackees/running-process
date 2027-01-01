@@ -12,7 +12,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::daemon_registration::protocol::CacheRoot;
 use crate::platform::fs::{file_identity, path_identity};
@@ -95,7 +95,19 @@ fn single_line(path: &Path) -> Option<&str> {
 /// dropping it, or the process exiting, frees it.
 #[derive(Debug)]
 pub struct Lease {
-    _file: File,
+    file: File,
+    /// A daemon's own lease records when it was last in use; a probe's does
+    /// not.
+    owner: bool,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if self.owner {
+            // Best effort: the janitor also stamps leases it finds held.
+            let _ = self.file.set_modified(SystemTime::now());
+        }
+    }
 }
 
 impl Lease {
@@ -117,7 +129,10 @@ impl Lease {
             match file.try_lock() {
                 // A cleanup pass may have moved the file we opened away, and
                 // another daemon may already hold a new one at this path.
-                Ok(()) if is_current(&file, path) => return Ok(Self { _file: file }),
+                Ok(()) if is_current(&file, path) => {
+                    file.set_modified(SystemTime::now())?;
+                    return Ok(Self { file, owner: true });
+                }
                 Ok(()) => {}
                 Err(TryLockError::WouldBlock) => std::thread::sleep(ACQUIRE_RETRY),
                 Err(TryLockError::Error(error)) => return Err(error),
@@ -127,17 +142,23 @@ impl Lease {
     }
 
     /// Take the lease only if its file already exists and nobody holds it.
-    #[cfg(feature = "client")]
     pub(crate) fn try_existing(path: &Path) -> io::Result<Option<Self>> {
         if !std::fs::symlink_metadata(path)?.is_file() {
             return Err(io::Error::other("lease is not a regular file"));
         }
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         match file.try_lock() {
-            Ok(()) if is_current(&file, path) => Ok(Some(Self { _file: file })),
+            Ok(()) if is_current(&file, path) => Ok(Some(Self { file, owner: false })),
             Ok(()) => Err(io::Error::other("lease file was replaced")),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error),
+        }
+    }
+
+    /// Mark a held lease as in use now.
+    pub(crate) fn touch(path: &Path) {
+        if let Ok(file) = OpenOptions::new().write(true).open(path) {
+            let _ = file.set_modified(SystemTime::now());
         }
     }
 }
