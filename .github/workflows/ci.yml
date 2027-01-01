@@ -201,9 +201,27 @@ jobs:
     uses: ./.github/workflows/ci-all-features.yml
     secrets: inherit
 
+  native-shutdown:
+    needs: [ci-mode]
+    name: Native output shutdown
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
+    uses: ./.github/workflows/ci-output-shutdown.yml
+    with:
+      native: true
+    secrets: inherit
+
+  native-spawn:
+    needs: [ci-mode]
+    name: Native independent spawn
+    if: ${{ fromJSON(needs.ci-mode.outputs.plan).full }}
+    uses: ./.github/workflows/independent-spawn.yml
+    with:
+      native: true
+    secrets: inherit
+
   cache-budget:
     name: Cache budget maintenance
-    needs: [ci-mode, linux-full, macos, windows, coverage, all-features]
+    needs: [ci-mode, linux-full, macos, windows, coverage, all-features, native-shutdown, native-spawn]
     if: ${{ !cancelled() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).maintenance }}
     permissions:
       actions: write
@@ -219,7 +237,7 @@ jobs:
   # (forge-ci/ci.yml#407).
   queue-cache-janitor:
     name: End-of-queue cache janitor
-    needs: [cancel-superseded, ci-mode, lint, linux-quick, linux-full, macos, windows, coverage, all-features, cache-budget]
+    needs: [cancel-superseded, ci-mode, lint, linux-quick, linux-full, macos, windows, coverage, all-features, native-shutdown, native-spawn, cache-budget]
     if: ${{ always() && needs.ci-mode.result == 'success' && fromJSON(needs.ci-mode.outputs.plan).queue }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

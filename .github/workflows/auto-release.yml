@@ -395,6 +395,24 @@ jobs:
           path: sidecar-out/*
           if-no-files-found: error
 
+  native-shutdown:
+    name: Native output shutdown
+    needs: preflight
+    uses: ./.github/workflows/ci-output-shutdown.yml
+    with:
+      native: true
+      ref: ${{ needs.preflight.outputs.checkout_ref }}
+    secrets: inherit
+
+  native-spawn:
+    name: Native independent spawn
+    needs: preflight
+    uses: ./.github/workflows/independent-spawn.yml
+    with:
+      native: true
+      ref: ${{ needs.preflight.outputs.checkout_ref }}
+    secrets: inherit
+
   build-wheels-linux-x86:
     name: Build wheels (linux x86)
     needs: [preflight, build-sidecars]
@@ -780,6 +798,8 @@ jobs:
       - build-wheels-windows-x86
       - build-wheels-windows-arm
       - sign-windows
+      - native-shutdown
+      - native-spawn
     if: inputs.dry_run != true && needs.preflight.outputs.pypi_complete != 'true'
     environment: pypi
     permissions:
@@ -824,6 +844,8 @@ jobs:
       - preflight
       - build-sidecars
       - publish-pypi
+      - native-shutdown
+      - native-spawn
     # Run after PyPI either succeeds or was skipped (already-published).
     # Skip the job entirely if every crate is already on crates.io.
     if: |
@@ -832,6 +854,8 @@ jobs:
       && needs.preflight.result == 'success'
       && needs.preflight.outputs.crates_complete != 'true'
       && needs.build-sidecars.result == 'success'
+      && needs.native-shutdown.result == 'success'
+      && needs.native-spawn.result == 'success'
       && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
     steps:
       - uses: actions/checkout@v4
@@ -941,6 +965,8 @@ jobs:
       - sign-windows
       - publish-pypi
       - publish-crates
+      - native-shutdown
+      - native-spawn
     if: |
       always()
       && inputs.dry_run != true
@@ -948,6 +974,8 @@ jobs:
       && needs.build-sidecars.result == 'success'
       && needs.build-binaries.result == 'success'
       && needs.sign-windows.result == 'success'
+      && needs.native-shutdown.result == 'success'
+      && needs.native-spawn.result == 'success'
       && (needs.build-wheels-linux-x86.result == 'success' || needs.build-wheels-linux-x86.result == 'skipped')
       && (needs.build-wheels-linux-arm.result == 'success' || needs.build-wheels-linux-arm.result == 'skipped')
       && (needs.build-wheels-macos-x86.result == 'success' || needs.build-wheels-macos-x86.result == 'skipped')
