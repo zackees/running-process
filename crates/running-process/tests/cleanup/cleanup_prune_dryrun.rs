@@ -4,7 +4,7 @@ use running_process::broker::manifest;
 use running_process::broker::protocol::{CacheRootKind, StorageDisposition};
 use running_process::cleanup::prune::{self, PruneOptions};
 
-use super::common::sample_manifest;
+use super::common::{declare_per_version, sample_manifest};
 
 #[test]
 fn prune_dryrun_does_not_delete_root() {
@@ -13,13 +13,14 @@ fn prune_dryrun_does_not_delete_root() {
     let cache = tmp.path().join("cache");
     std::fs::create_dir_all(&cache).unwrap();
     std::fs::write(cache.join("file"), b"data").unwrap();
-    let manifest = sample_manifest(
+    let mut manifest = sample_manifest(
         "zccache",
         "1.2.3",
         &cache,
         CacheRootKind::CacheData,
         StorageDisposition::PruneWhenDormant,
     );
+    declare_per_version(&mut manifest);
     manifest::write_to_central_in_dir(&registry, "zccache", "1.2.3", &manifest).unwrap();
 
     let actions = prune::run(

@@ -63,6 +63,10 @@ The file format is prost-encoded protobuf bytes.
 | `NEVER_PRUNE` | User-owned data. |
 | `PRUNE_ON_CRASH` | Delete only while the writing process is known dead. |
 
+`cleanup prune` additionally requires a per-version retention declaration with
+a free lease (`daemon_registration::retention`); a disposition alone never makes
+a root prunable there.
+
 ## Example: zccache
 
 ```yaml
