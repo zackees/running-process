@@ -107,7 +107,7 @@ rustfmt, Clippy and both Dylint libraries on six targets). Attestation is
 optional: the pinned `ci-lint local-gate run` (see README) lets CI skip its lint
 job; otherwise, including forks and protected CI surfaces, CI runs it. Main
 runs lint and tests. Nightly and full dispatch cover the native matrix, musl,
-coverage; shutdown, spawn and fuzz run on
+coverage; shutdown, spawn, fuzz run on
 main pushes.
 
 **Feature-gated tests on Windows and macOS** (#1083). The quick suite uses
