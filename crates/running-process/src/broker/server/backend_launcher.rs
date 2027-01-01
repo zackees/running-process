@@ -228,7 +228,12 @@ fn probe_once_bound(
             Err(error) => return Err(error),
         };
         let alive = matches!(child.try_wait(), Ok(None));
-        match policy.decide(SpawnWaitProbe::new(started.elapsed(), alive, false, attempt)) {
+        match policy.decide(SpawnWaitProbe::new(
+            started.elapsed(),
+            alive,
+            false,
+            attempt,
+        )) {
             SpawnWaitDecision::Sleep { duration } => std::thread::sleep(duration),
             _ => return Err(error),
         }
