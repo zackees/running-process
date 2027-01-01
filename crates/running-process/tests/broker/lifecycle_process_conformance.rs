@@ -21,10 +21,14 @@ use running_process::broker::client::{
 };
 use running_process::broker::client_v2;
 use running_process::broker::lifecycle::names_v2::daemon_identity_path;
-use running_process::broker::protocol::{Endpoint, ErrorCode};
+use running_process::broker::protocol::{Endpoint, ErrorCode, ServiceDefinition};
 use running_process::broker::protocol_v2::ServiceDefinitionBuilder;
+use running_process::broker::server::backend_launcher::{
+    BackendLaunchRequest, BackendLauncher, CommandBackendLauncher,
+};
 use running_process::broker::server::{
-    ensure_service_definition_dir, serve_launching_backends, BrokerLaunchServeConfig,
+    ensure_service_definition_dir, serve_launching_backends, BackendKey, BrokerInstanceKey,
+    BrokerLaunchServeConfig, TraceContext,
     BACKEND_ENV_ENDPOINT_NAMESPACE, BACKEND_ENV_ENDPOINT_PATH, BACKEND_ENV_INSTANCE,
     BACKEND_ENV_SERVICE_NAME, BACKEND_ENV_SERVICE_VERSION,
 };
@@ -187,6 +191,54 @@ fn backend_crash_concurrent_reconnects_launch_one_replacement_without_disturbing
         .expect("lifecycle broker thread")
         .expect("lifecycle broker serve result");
     drop(cleanup);
+}
+
+/// `spawn` returns before the daemon binds. The launcher has to wait for the
+/// endpoint rather than kill a healthy daemon on the first refused connect.
+///
+/// Broker-owned bind hides this on Unix, so it is switched off here to take the
+/// spawn-then-probe path that Windows always takes.
+#[test]
+fn a_backend_that_binds_late_is_still_launched() {
+    std::env::set_var("RUNNING_PROCESS_BROKER_OWNED_BIND", "0");
+    let service = unique_name("slow-bind");
+    let identity_path = daemon_identity_path(&service);
+    remove_daemon_identity_file(&identity_path);
+    let _identity_cleanup = IdentityFileCleanup(identity_path);
+
+    let backend =
+        std::path::PathBuf::from(env!("CARGO_BIN_EXE_running-process-lifecycle-test-backend"));
+    let definition = ServiceDefinition {
+        service_name: service.clone(),
+        binary_path: backend.display().to_string(),
+        isolation: 1,
+        explicit_instance: String::new(),
+        per_version_binary_dir: backend
+            .parent()
+            .expect("backend binary directory")
+            .display()
+            .to_string(),
+        min_version: VERSION.into(),
+        version_allow_list: vec![VERSION.into()],
+        labels: Default::default(),
+    };
+    let key = BackendKey::new(BrokerInstanceKey::Shared, &service, VERSION, "");
+    let trace_context = TraceContext::default();
+    let handle = CommandBackendLauncher::new("0123456789abcdef")
+        .launch(&BackendLaunchRequest {
+            key: &key,
+            service_definition: &definition,
+            trace_context: &trace_context,
+            session_token: None,
+        })
+        .expect("a live daemon that binds late must be launched");
+    let pid = handle.daemon_process.pid;
+    running_process::process_tree::kill_tree(pid, Duration::from_millis(100))
+        .expect("kill slow backend fixture");
+    await_process_exit(pid);
+    if let Ok(endpoint) = IpcEndpoint::new(handle.daemon_process.ipc_endpoint.path.clone()) {
+        let _ = endpoint.retire();
+    }
 }
 
 fn request_via_v2(service: &str, expected_endpoint: &str) -> u32 {

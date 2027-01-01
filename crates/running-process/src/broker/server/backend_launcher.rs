@@ -8,20 +8,25 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::broker::backend_handle::{BackendHandle, BackendHandleError, DaemonProcess};
 use crate::broker::backend_lifecycle::identity::{
     executable_hash_file, sha256_file, IdentityError,
 };
+use crate::broker::backend_lifecycle::probe::{EndpointProbeError, ProbeError};
 use crate::broker::host_identity;
 use crate::broker::lifecycle::sid::{user_sid_hash, SidError};
 use crate::broker::protocol::{Endpoint, ServiceDefinition};
-use crate::spawn::{spawn_daemon, spawn_daemon_with_inheritance};
+use crate::spawn::{spawn_daemon, spawn_daemon_with_inheritance, DaemonChild};
 
 use super::backend_endpoint_allocator::{BackendEndpointAllocator, BackendEndpointAllocatorError};
 use super::backend_registry::BackendKey;
+use super::spawn_wait::{SpawnWaitDecision, SpawnWaitPolicy, SpawnWaitProbe};
 use super::trace_context::TraceContext;
+
+/// How long a spawned backend has to bind its endpoint before the launch fails.
+const BACKEND_BIND_CEILING: Duration = Duration::from_secs(10);
 
 /// Environment variable containing the logical service name for a launched
 /// backend.
@@ -171,12 +176,7 @@ impl BackendLauncher for CommandBackendLauncher {
             self.idle_timeout_secs,
         )?;
 
-        match BackendHandle::probe_with_service(
-            request.key.service_name.clone(),
-            request.key.service_version.clone(),
-            &endpoint,
-            &daemon,
-        ) {
+        match probe_once_bound(request.key, &endpoint, &daemon, &mut child) {
             Ok(handle) => {
                 // Only now does a child genuinely own the endpoint. Disowning
                 // any earlier — right after `spawn`, as the first revision of
@@ -198,6 +198,53 @@ impl BackendLauncher for CommandBackendLauncher {
             }
         }
     }
+}
+
+/// Probe a freshly spawned backend, waiting for it to bind its endpoint.
+///
+/// `spawn` returns before the daemon's `main` has run, so the first connect can
+/// find no endpoint at all (a Windows named pipe that does not exist yet, a
+/// Unix socket that is absent or not yet listening). Only those answers are
+/// retried, and only while the child is alive; every other probe failure is
+/// final.
+fn probe_once_bound(
+    key: &BackendKey,
+    endpoint: &Endpoint,
+    daemon: &DaemonProcess,
+    child: &mut DaemonChild,
+) -> Result<BackendHandle, BackendHandleError> {
+    let policy = SpawnWaitPolicy::with_hard_ceiling(BACKEND_BIND_CEILING);
+    let started = Instant::now();
+    let mut attempt = 0;
+    loop {
+        let error = match BackendHandle::probe_with_service(
+            key.service_name.clone(),
+            key.service_version.clone(),
+            endpoint,
+            daemon,
+        ) {
+            Ok(handle) => return Ok(handle),
+            Err(error) if endpoint_not_bound(&error) => error,
+            Err(error) => return Err(error),
+        };
+        let alive = matches!(child.try_wait(), Ok(None));
+        match policy.decide(SpawnWaitProbe::new(started.elapsed(), alive, false, attempt)) {
+            SpawnWaitDecision::Sleep { duration } => std::thread::sleep(duration),
+            _ => return Err(error),
+        }
+        attempt += 1;
+    }
+}
+
+fn endpoint_not_bound(error: &BackendHandleError) -> bool {
+    matches!(
+        error,
+        BackendHandleError::Probe(ProbeError::EndpointResponse(EndpointProbeError::Connect(cause)))
+            if matches!(
+                cause.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            )
+    )
 }
 
 /// Bind the endpoint in the broker, when opted in and supported.

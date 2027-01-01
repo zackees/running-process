@@ -28,6 +28,8 @@ use running_process::client::{IpcEndpoint, IpcListener, IpcStream};
 use running_process::env_vars;
 
 const LIFECYCLE_TEST_PAYLOAD_PROTOCOL: u32 = 0xF824;
+const SLOW_BIND_SERVICE_PREFIX: &str = "slow-bind-";
+const SLOW_BIND_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn main() -> ExitCode {
     match run() {
@@ -49,6 +51,11 @@ fn run() -> io::Result<()> {
         namespace_id,
         path: endpoint_path.clone(),
     };
+
+    // A service named this way models a daemon that is slow to reach its bind.
+    if service_name.starts_with(SLOW_BIND_SERVICE_PREFIX) {
+        std::thread::sleep(SLOW_BIND_DELAY);
+    }
 
     let listener = match broker_owned_bind::recover_from_env()? {
         Some(listener) => listener,
