@@ -138,11 +138,6 @@ jobs:
           cargo-dylint-version: "6.6.0"
           dylint-link-version: "6.6.0"
           dylint-output-cache: false
-          # TEMPORARY: dylint-cache and solo-toolchain-cache both restore the
-          # nightly toolchain, and `soldr dylint prepare` then fails with a
-          # rustc-dev conflict (forge-ci/setup-soldr#887). Remove this line once
-          # setup-soldr v0 contains forge-ci/setup-soldr#888.
-          solo-toolchain-cache: false
 
       - name: Sync venv (frozen, no project install)
         run: uv sync --frozen --group dev --no-install-project --python 3.11
