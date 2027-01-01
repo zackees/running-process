@@ -82,7 +82,8 @@ fn a_resolvable_offset() -> Option<u64> {
 /// harness sets the variable and runs the suite twice instead — the same
 /// split used for the unit-level gate test, for the same reason.
 fn opt_in_is_set() -> bool {
-    std::env::var_os("RUNNING_PROCESS_PROBE_LINE_NUMBERS").is_some_and(|v| v != "0")
+    std::env::var_os(running_process_probe_worker::line_numbers::LINE_NUMBERS_ENV)
+        .is_some_and(|v| v != "0")
 }
 
 #[test]

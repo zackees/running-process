@@ -261,7 +261,8 @@ async fn test_status_shows_active_connections() {
 /// Actions; keep tests fast locally. `RUNNING_PROCESS_TEST_LATENCY_X`
 /// overrides explicitly if a developer needs to reproduce the slow path.
 pub fn latency_multiplier() -> u32 {
-    if let Ok(value) = std::env::var("RUNNING_PROCESS_TEST_LATENCY_X") {
+    const TEST_LATENCY_ENV: &str = "RUNNING_PROCESS_TEST_LATENCY_X";
+    if let Ok(value) = std::env::var(TEST_LATENCY_ENV) {
         if let Ok(n) = value.parse::<u32>() {
             return n.max(1);
         }

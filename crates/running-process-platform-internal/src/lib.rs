@@ -77,6 +77,8 @@ cfg_select! {
     target_os = "windows" => {
         mod platform_win;
         pub(crate) use platform_win as platform_imp;
+        /// Caller-owned native handle types for sinks that accept one.
+        pub use std::os::windows::io::{AsRawHandle, RawHandle};
     }
     target_os = "linux" => {
         mod platform_linux;
@@ -196,6 +198,8 @@ pub use platform_imp::{
     IpcInheritedListener, IpcListener, IpcListenerNonblockingMode, IpcPeerIdentity,
     IpcPeerIdentitySource, IpcStream,
 };
+#[cfg(feature = "ipc")]
+pub use platform_imp::{legacy_receive_handoff, LegacyAdoptedConnection, LegacyHandoffReceipt};
 
 #[cfg(feature = "private-dir")]
 pub use platform_imp::{
@@ -1055,9 +1059,11 @@ mod output_shutdown_tests {
     use super::*;
     use std::time::Duration;
 
+    const SILENT_FIXTURE_ENV: &str = "RUNNING_PROCESS_OUTPUT_SHUTDOWN_FIXTURE";
+
     #[test]
     fn silent_output_fixture() {
-        if std::env::var_os("RUNNING_PROCESS_OUTPUT_SHUTDOWN_FIXTURE").is_some() {
+        if std::env::var_os(SILENT_FIXTURE_ENV).is_some() {
             std::thread::sleep(Duration::from_secs(30));
         }
     }
@@ -1067,7 +1073,7 @@ mod output_shutdown_tests {
         let child = SpawnSpec::new(std::env::current_exe().expect("test executable"))
             .arg("--exact")
             .arg("output_shutdown_tests::silent_output_fixture")
-            .env("RUNNING_PROCESS_OUTPUT_SHUTDOWN_FIXTURE", "1")
+            .env(SILENT_FIXTURE_ENV, "1")
             .stdin(StreamMode::Null)
             .stdout(StreamMode::Piped)
             .stderr(StreamMode::Null)
@@ -1170,10 +1176,12 @@ mod tests {
         assert!(output.stderr.is_empty());
     }
 
+    const OVERRIDE_FIXTURE_ENV: &str = "RUNNING_PROCESS_OVERRIDE_FIXTURE";
+
     /// Child half of the command-override tests: reports what it inherited.
     #[test]
     fn override_env_fixture() {
-        if std::env::var_os("RUNNING_PROCESS_OVERRIDE_FIXTURE").is_none() {
+        if std::env::var_os(OVERRIDE_FIXTURE_ENV).is_none() {
             return;
         }
         let path = if std::env::var_os("PATH").is_some() {
@@ -1189,7 +1197,7 @@ mod tests {
             std::process::Command::new(std::env::current_exe().expect("test executable"));
         command
             .args(["--exact", "tests::override_env_fixture", "--nocapture"])
-            .env("RUNNING_PROCESS_OVERRIDE_FIXTURE", "1");
+            .env(OVERRIDE_FIXTURE_ENV, "1");
         command
     }
 

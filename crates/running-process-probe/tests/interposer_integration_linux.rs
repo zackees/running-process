@@ -38,7 +38,11 @@ use std::time::{Duration, Instant};
 use running_process_probe::inject_via_env;
 
 unsafe extern "C" {
-    fn open(path: *const std::os::raw::c_char, flags: std::os::raw::c_int) -> std::os::raw::c_int;
+    fn open(
+        path: *const std::os::raw::c_char,
+        flags: std::os::raw::c_int,
+        ...
+    ) -> std::os::raw::c_int;
     fn close(fd: std::os::raw::c_int) -> std::os::raw::c_int;
 }
 

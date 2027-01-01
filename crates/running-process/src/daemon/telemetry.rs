@@ -17,10 +17,10 @@ use crate::platform::fs::{write_all_to_descriptor, RawDescriptor};
 
 // The two entry points below take whatever this host's callers actually hold.
 // Everything past the conversion is host-neutral.
+#[cfg(windows)]
+use running_process_platform_internal::RawHandle;
 #[cfg(unix)]
 use std::os::fd::RawFd;
-#[cfg(windows)]
-use std::os::windows::io::RawHandle;
 
 /// Opaque identifier for a registered tee sink.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -614,10 +614,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
+    #[cfg(windows)]
+    use running_process_platform_internal::AsRawHandle;
     #[cfg(unix)]
     use std::os::fd::AsRawFd;
-    #[cfg(windows)]
-    use std::os::windows::io::AsRawHandle;
 
     fn wait_for_file_bytes(path: &Path, expected: &[u8]) {
         let deadline = Instant::now() + Duration::from_secs(1);

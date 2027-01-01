@@ -10,12 +10,12 @@
 //! exposed as an RPC (`WritePipeStdinRequest`) rather than a streaming
 //! attach.
 
+#[cfg(windows)]
+use running_process_platform_internal::RawHandle;
 use std::collections::HashMap;
 use std::io;
 #[cfg(unix)]
 use std::os::fd::RawFd;
-#[cfg(windows)]
-use std::os::windows::io::RawHandle;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;

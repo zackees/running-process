@@ -7,6 +7,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+const KILL_WRITER_ROOT_ENV: &str = "RUNNING_PROCESS_MANIFEST_KILL_WRITER_ROOT";
+const KILL_WRITER_READY_ENV: &str = "RUNNING_PROCESS_MANIFEST_KILL_WRITER_READY";
+
 fn manifest_for(version: &str) -> CacheManifest {
     CacheManifest {
         manifest_schema_version: 1,
@@ -76,8 +79,8 @@ fn killed_writer_mid_write_keeps_committed_manifest() {
         .arg("--exact")
         .arg("manifest_atomic::killed_writer_child")
         .arg("--nocapture")
-        .env("RUNNING_PROCESS_MANIFEST_KILL_WRITER_ROOT", &root)
-        .env("RUNNING_PROCESS_MANIFEST_KILL_WRITER_READY", &ready)
+        .env(KILL_WRITER_ROOT_ENV, &root)
+        .env(KILL_WRITER_READY_ENV, &ready)
         .spawn()
         .unwrap();
 
@@ -95,10 +98,10 @@ fn killed_writer_mid_write_keeps_committed_manifest() {
 
 #[test]
 fn killed_writer_child() {
-    let Some(root) = std::env::var_os("RUNNING_PROCESS_MANIFEST_KILL_WRITER_ROOT") else {
+    let Some(root) = std::env::var_os(KILL_WRITER_ROOT_ENV) else {
         return;
     };
-    let Some(ready) = std::env::var_os("RUNNING_PROCESS_MANIFEST_KILL_WRITER_READY") else {
+    let Some(ready) = std::env::var_os(KILL_WRITER_READY_ENV) else {
         return;
     };
 
