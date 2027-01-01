@@ -2,6 +2,16 @@ name: Independent spawn
 
 on:
   workflow_dispatch:
+  # ci.yml (nightly, full dispatch) and auto-release.yml call this with
+  # native: true; pushes run the Linux jobs only.
+  workflow_call:
+    inputs:
+      native:
+        type: boolean
+        default: false
+      ref:
+        type: string
+        default: ''
   push:
     branches: [main]
     paths:
@@ -27,8 +37,8 @@ on:
 # superseded run instead of queuing behind it in the shared account-wide runner
 # pool. Runs on main get a unique group, so they are never cancelled or coalesced.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: independent-spawn-${{ (inputs.native || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !inputs.native && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -46,6 +56,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: astral-sh/setup-uv@v5
       # Toolchain from rust-toolchain.toml plus soldr's zccache-backed build
       # cache (CACHE-025, zackees/ci.yml#209). Saves are main-only (#1216).
@@ -58,7 +70,7 @@ jobs:
           cache: true
           s3-bucket: forge-ci-cache
           s3-endpoint: sfo3.digitaloceanspaces.com
-          save-cache: ${{ github.ref == 'refs/heads/main' && 'auto' || 'false' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && !inputs.ref && 'auto' || 'false' }}
           cache-key-suffix: independent-fixture-${{ matrix.target }}
           prebuild-deps: none
       - name: Install pinned musl standard library
@@ -93,6 +105,8 @@ jobs:
             target: aarch64-unknown-linux-musl
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: astral-sh/setup-uv@v5
       - uses: actions/download-artifact@v4
         with:
@@ -106,6 +120,7 @@ jobs:
         run: uv run --no-project --module ci.independent_broker_docker --run-only "${{ runner.temp }}/fixture"
   scheduler:
     name: scheduler (${{ matrix.os }})
+    if: ${{ (inputs.native || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -114,6 +129,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -129,7 +146,7 @@ jobs:
           cache: true
           s3-bucket: forge-ci-cache
           s3-endpoint: sfo3.digitaloceanspaces.com
-          save-cache: ${{ github.ref == 'refs/heads/main' && 'auto' || 'false' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && !inputs.ref && 'auto' || 'false' }}
           cache-key-suffix: independent-scheduler-${{ matrix.os }}
           prebuild-deps: none
       # ci.independent_spawn builds through ci/soldr.py:cargo_command, which
