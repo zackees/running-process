@@ -274,10 +274,11 @@ fn a_slow_launch_does_not_delay_status_or_another_service() {
     broker.shutdown();
 }
 
-/// Launches run on a fixed worker pool. More slow services than the pool can
-/// spare are refused retryably, so the broker still answers status.
+/// Launches run on a fixed worker pool. With more slow services than the pool
+/// can spare, the broker still answers status, and the client retries the
+/// refused ones until every service is launched.
 #[test]
-fn a_burst_of_slow_launches_leaves_the_broker_answering() {
+fn a_burst_of_slow_launches_leaves_the_broker_answering_and_launches_them_all() {
     std::env::set_var(BROKER_OWNED_BIND.name, "0");
     let services: Vec<String> = (0..8)
         .map(|index| unique_name(&format!("gated-bind-burst{index}")))
@@ -285,18 +286,16 @@ fn a_burst_of_slow_launches_leaves_the_broker_answering() {
     let gates = Gates::new(services.clone());
     let broker = LaunchBroker::start(services.iter().map(String::as_str));
     let negotiations = Arc::new(AtomicUsize::new(0));
+    let launching = || services.iter().filter(|s| gates.spawned(s)).count();
 
+    // One `connect_to_backend` call each; no retry loop in the test.
     let pending: Vec<_> = services
         .iter()
         .map(|service| spawn_round_trip(&broker.endpoint, service, &negotiations))
         .collect();
-    // Wait until every request is either launching or already answered.
     let deadline = Instant::now() + DEADLINE;
-    while services.iter().filter(|s| gates.spawned(s)).count()
-        + pending.iter().filter(|p| p.is_finished()).count()
-        < services.len()
-    {
-        assert!(Instant::now() < deadline, "burst did not settle");
+    while launching() < 6 {
+        assert!(Instant::now() < deadline, "burst did not start");
         thread::sleep(Duration::from_millis(10));
     }
 
@@ -307,30 +306,19 @@ fn a_burst_of_slow_launches_leaves_the_broker_answering() {
         "status waited {:?} behind a burst of launches",
         asked.elapsed()
     );
-    let launching = services.iter().filter(|s| gates.spawned(s)).count();
-    assert_eq!(launching, 6, "two workers must stay free of launches");
+    // Long enough for the other two to be refused and retry.
+    thread::sleep(BIND_CEILING / 6);
+    assert_eq!(launching(), 6, "two workers must stay free of launches");
+    assert!(pending.iter().all(|request| !request.is_finished()));
 
     for service in &services {
         gates.open(service);
     }
-    let outcomes: Vec<_> = pending
-        .into_iter()
-        .map(|p| p.join().expect("burst reconnect"))
-        .collect();
-    let served = outcomes
-        .iter()
-        .filter(|o| matches!(o, ReconnectOutcome::Served(_)))
-        .count();
-    let refused = outcomes
-        .iter()
-        .filter(|o| matches!(o, ReconnectOutcome::RateLimited(_)))
-        .count();
-    assert_eq!((served, refused), (6, 2), "{outcomes:?}");
-    // A refused service launches once the slots are free again.
-    for (service, outcome) in services.iter().zip(&outcomes) {
-        if matches!(outcome, ReconnectOutcome::RateLimited(_)) {
-            round_trip_until_served(&broker.endpoint, service, &negotiations, "after the burst");
-        }
+    for (service, request) in services.iter().zip(pending) {
+        request
+            .join()
+            .expect("burst reconnect")
+            .expect_served(service);
     }
     broker.shutdown();
 }

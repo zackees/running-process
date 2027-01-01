@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::broker::capabilities::LAUNCH_SLOTS_BUSY_REASON;
 use crate::broker::protocol::{
     hello_reply::Result as HelloReplyResult, ErrorCode, Frame, HelloReply, Refused,
     ServiceDefinition, PROTOCOL_VERSION,
@@ -260,11 +261,7 @@ impl<'a> HelloRouter<'a> {
         // Taken before `begin_spawn` so a refusal here costs no spawn budget.
         let _slot = match self.launch_slots {
             Some(slots) => Some(slots.take().ok_or_else(|| {
-                refused(
-                    ErrorCode::ErrorRateLimited,
-                    "too many backend launches in progress",
-                    1_000,
-                )
+                refused(ErrorCode::ErrorRateLimited, LAUNCH_SLOTS_BUSY_REASON, 1_000)
             })?),
             None => None,
         };

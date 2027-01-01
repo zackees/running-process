@@ -3,12 +3,14 @@
 use std::io;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use prost::Message;
 use running_process_platform_internal::platform::ipc;
 
-use crate::broker::capabilities::{handoff_transport_available, CAP_HANDLE_PASSING};
+use crate::broker::capabilities::{
+    handoff_transport_available, CAP_HANDLE_PASSING, LAUNCH_SLOTS_BUSY_REASON,
+};
 use crate::broker::protocol::{
     hello_reply::Result as HelloReplyResult, read_frame, validate_frame_envelope, write_frame,
     AdminReply, AdminRequest, ErrorCode, Frame, FrameKind, FrameValidationError, FramingError,
@@ -464,8 +466,34 @@ pub(crate) fn connect_ipc_stream(endpoint: &str) -> io::Result<ipc::Stream> {
     ipc::Stream::connect(&endpoint)
 }
 
+/// Send Hello, waiting out a broker whose launch slots are all in use for as
+/// long as [`broker_client_deadline`] allows. Every other refusal, including
+/// the other rate limits, goes straight back to the caller.
 fn broker_hello(
     request: &ConnectBackendRequest<'_>,
+) -> Result<(ipc::Stream, Negotiated), BrokerClientError> {
+    let deadline = Instant::now() + broker_client_deadline();
+    loop {
+        let result = broker_hello_once(request, deadline.saturating_duration_since(Instant::now()));
+        let Err(BrokerClientError::Refused {
+            code: ErrorCode::ErrorRateLimited,
+            reason,
+            retry_after_ms,
+        }) = &result
+        else {
+            return result;
+        };
+        let wait = Duration::from_millis(*retry_after_ms);
+        if reason != LAUNCH_SLOTS_BUSY_REASON || Instant::now() + wait >= deadline {
+            return result;
+        }
+        thread::sleep(wait);
+    }
+}
+
+fn broker_hello_once(
+    request: &ConnectBackendRequest<'_>,
+    timeout: Duration,
 ) -> Result<(ipc::Stream, Negotiated), BrokerClientError> {
     // Bound the Hello handshake round-trip on a helper thread (issue #590,
     // cluster H). `request` is borrowed, so capture the owned endpoint +
@@ -477,7 +505,7 @@ fn broker_hello(
     thread::spawn(move || {
         let _ = tx.send(broker_hello_unbounded(&endpoint, hello_bytes));
     });
-    match rx.recv_timeout(broker_client_deadline()) {
+    match rx.recv_timeout(timeout) {
         Ok(result) => result,
         Err(_) => Err(broker_client_timeout_err()),
     }

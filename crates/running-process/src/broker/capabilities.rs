@@ -24,3 +24,8 @@ pub const CAP_HANDLE_PASSING: u64 = 1 << 0;
 pub const fn handoff_transport_available() -> bool {
     crate::platform::ipc::handoff_transport_available()
 }
+
+/// Refusal reason for a broker whose launch slots are all in use. The refusal
+/// costs no spawn budget, and [`super::client::connect_to_backend`] waits it
+/// out, so both sides read this one spelling.
+pub(crate) const LAUNCH_SLOTS_BUSY_REASON: &str = "too many backend launches in progress";
