@@ -826,6 +826,15 @@ impl NativeProcess {
         // depending on its lifecycle timer (about 15 ms on Windows).
         let mut code = self.returncode();
         if let Some(deadline) = deadline {
+            // First one real look at the child, whose answer is not on the
+            // caller's clock: a budget that is spent, or shorter than the
+            // actor takes to reply, must not report a child that has already
+            // exited as still running. A stalled actor still bounds it.
+            if code.is_none() {
+                let look_by = deadline.max(started + EXIT_LOOK_BOUND);
+                let _ = child.try_wait(Some(look_by));
+                code = self.returncode();
+            }
             let fine_deadline = deadline.min(started + SHORT_WAIT_DIRECT_POLL);
             while code.is_none() && Instant::now() < fine_deadline {
                 // The lifecycle tick can still publish the exit after a failed check.
@@ -1512,6 +1521,11 @@ impl NativeProcess {
 /// the child actor's lifecycle tick. Long enough to cover the coarsest timer tick a
 /// host has, short enough that the polling never becomes the steady-state cost.
 const SHORT_WAIT_DIRECT_POLL: Duration = Duration::from_millis(50);
+
+/// How long a timed `wait` with a spent or tiny budget may wait for the child
+/// actor to answer its one look at the child. The actor never blocks, so this
+/// is reached only when it is stalled.
+const EXIT_LOOK_BOUND: Duration = Duration::from_millis(250);
 
 /// Cancel any pending blocking `read()` on the parent-side capture pipes
 /// so the reader threads' `read()` calls return `ERROR_OPERATION_ABORTED`
