@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
+#[path = "broker/isolated_broker.rs"]
+mod isolated_broker;
+
 use running_process::daemon_registration::manifest;
 use running_process::daemon_registration_compat::{
     CacheManifestBuilder, CacheRootKind, Lease, Retention,
@@ -88,9 +91,8 @@ impl Host {
         self.tmp.path().join(name)
     }
 
-    /// `binary` with everything it could read or write under the temp dir.
-    fn broker(&self, binary: &str) -> Command {
-        let mut command = Command::new(binary);
+    /// `command` with everything it could read or write under the temp dir.
+    fn broker(&self, mut command: Command) -> Command {
         for (name, dir) in [
             ("HOME", "home"),
             ("XDG_DATA_HOME", "data"),
@@ -101,6 +103,7 @@ impl Host {
             running_process::broker::secure_dir::ensure_private_dir(&dir).unwrap();
             command.env(name, dir);
         }
+        // Replaces the empty registry with this host's.
         command
             .env("RUNNING_PROCESS_MANIFEST_DIR", self.path("registry"))
             .env("RUNNING_PROCESS_BROKER_JANITOR_DELAY_SECS", "1")
@@ -143,7 +146,7 @@ fn run_until(mut command: Command, limit: Duration, done: impl Fn() -> bool) -> 
 }
 
 fn v2(host: &Host) -> Command {
-    let mut command = host.broker(env!("CARGO_BIN_EXE_running-process-broker-v2"));
+    let mut command = host.broker(isolated_broker::v2());
     command.args(["--program", "j"]);
     command
 }
@@ -178,7 +181,7 @@ fn the_janitor_can_be_turned_off() {
 #[test]
 fn a_serving_v1_broker_expires_a_retired_version() {
     let host = Host::new();
-    let mut command = host.broker(env!("CARGO_BIN_EXE_running-process-broker-v1"));
+    let mut command = host.broker(isolated_broker::v1());
     command
         .arg("--serve-launch")
         .arg(host.path("v1.sock"))

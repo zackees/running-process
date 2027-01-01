@@ -97,6 +97,7 @@ mod idle_coord;
 mod instance;
 mod instance_isolation;
 mod into_backend_io;
+mod isolated_broker;
 mod lifecycle_event_size;
 #[cfg(feature = "test-seams")]
 mod lifecycle_process_conformance;

@@ -9,7 +9,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::ops::{Deref, DerefMut};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -24,8 +24,7 @@ const TEST_HELLO_TIMEOUT_MS: &str = "3000";
 /// platform-neutral build smoke test.
 #[test]
 fn binary_exits_clean_with_no_bind_flag() {
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
-    let output = Command::new(path)
+    let output = crate::isolated_broker::v2()
         .arg("--no-bind")
         .output()
         .expect("spawn binary");
@@ -52,9 +51,8 @@ fn sigterm_requests_bounded_clean_shutdown() {
     let profiles_before = coverage_profile_files();
 
     let program = unique_program("sigterm");
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
     let mut child = ChildGuard(
-        Command::new(path)
+        crate::isolated_broker::v2()
             .arg("--program")
             .arg(&program)
             .env("RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED", "1")
@@ -140,8 +138,7 @@ fn binary_binds_pipe_accepts_connection_and_exits() {
     .install_in(svc_dir.path())
     .expect("install stub servicedef");
 
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
-    let mut child = Command::new(path)
+    let mut child = crate::isolated_broker::v2()
         .arg("--once")
         .arg("--program")
         .arg(&program)
@@ -256,9 +253,8 @@ fn partial_frame_does_not_hang_once_mode() {
 
 fn assert_once_stall_times_out(initial_bytes: &[u8]) {
     let program = unique_program("once-timeout");
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
     let mut child = ChildGuard(
-        Command::new(path)
+        crate::isolated_broker::v2()
             .arg("--once")
             .arg("--program")
             .arg(&program)
@@ -320,9 +316,8 @@ fn silent_peers_release_all_handler_slots_after_deadline() {
     .install_in(svc_dir.path())
     .expect("install service definition");
 
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
     let mut child = ChildGuard(
-        Command::new(path)
+        crate::isolated_broker::v2()
             .arg("--program")
             .arg(&program)
             .env("RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED", "1")
@@ -626,13 +621,12 @@ fn concurrent_starters_yield_exactly_one_singleton_survivor() {
     const STARTERS: usize = 5;
     const LOSER_EXIT_CODE: i32 = 75; // EX_TEMPFAIL, see running-process-broker-v2::main
 
-    let path = env!("CARGO_BIN_EXE_running-process-broker-v2");
     let program = unique_program("singleton-race");
 
     let mut children: Vec<ChildGuard> = (0..STARTERS)
         .map(|_| {
             ChildGuard(
-                Command::new(path)
+                crate::isolated_broker::v2()
                     .arg("--program")
                     .arg(&program)
                     .env("RUNNING_PROCESS_BROKER_ALLOW_PRIVILEGED", "1")

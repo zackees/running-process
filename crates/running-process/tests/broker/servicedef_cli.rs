@@ -9,13 +9,9 @@
 #![cfg(feature = "daemon")]
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use running_process::broker::server::ServiceDefinitionLoader;
-
-fn broker_cli() -> &'static str {
-    env!("CARGO_BIN_EXE_running-process-broker-v1")
-}
 
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
@@ -32,7 +28,7 @@ fn install_args(service: &str, dir: &Path) -> Vec<String> {
         "--service".into(),
         service.into(),
         "--binary-path".into(),
-        broker_cli().into(),
+        crate::isolated_broker::v1_binary_path().into(),
         "--min-version".into(),
         "1.2.3".into(),
         "--service-def-dir".into(),
@@ -41,7 +37,7 @@ fn install_args(service: &str, dir: &Path) -> Vec<String> {
 }
 
 fn doctor_checks(dir: &Path) -> (i32, serde_json::Value) {
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args([
             "doctor",
             "--json",
@@ -72,7 +68,7 @@ fn servicedef_install_writes_loadable_definition_and_doctor_passes() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("services");
 
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args(install_args("rp-cli-proof", &root))
         .arg("--json")
         .output()
@@ -111,14 +107,14 @@ fn servicedef_install_env_override_reports_env_dir_source() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("env-services");
 
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args([
             "servicedef",
             "install",
             "--service",
             "rp-env-proof",
             "--binary-path",
-            broker_cli(),
+            crate::isolated_broker::v1_binary_path(),
             "--json",
         ])
         .env("RUNNING_PROCESS_SERVICE_DEF_DIR", &root)
@@ -139,7 +135,7 @@ fn servicedef_install_rejects_relative_binary_path() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("services");
 
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args([
             "servicedef",
             "install",
@@ -159,7 +155,7 @@ fn servicedef_install_rejects_relative_binary_path() {
 
 #[test]
 fn servicedef_install_requires_service_and_binary_path() {
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args(["servicedef", "install"])
         .output()
         .unwrap();
@@ -175,7 +171,7 @@ fn doctor_fails_servicedef_dir_check_when_dir_is_world_writable() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("services");
 
-    let output = Command::new(broker_cli())
+    let output = crate::isolated_broker::v1()
         .args(install_args("rp-perm-proof", &root))
         .output()
         .unwrap();
