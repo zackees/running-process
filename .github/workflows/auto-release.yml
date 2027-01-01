@@ -395,6 +395,49 @@ jobs:
           path: sidecar-out/*
           if-no-files-found: error
 
+  # PRs and the merge queue may skip lint on a client attestation, so the
+  # release lints the exact release commit itself and reads no attestation.
+  # ci.yml's main-push lint of the same commit starts at the same time, so its
+  # result does not exist yet when this release publishes.
+  lint-release-gate:
+    name: Lint release gate (soldr lint)
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      SOLDR_DYLINT_DRIVER_FALLBACK: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+      - name: Set up soldr (toolchain + managed Dylint)
+        uses: forge-ci/setup-soldr@v0
+        with:
+          dylint: true
+          cargo-dylint-version: 6.6.0
+          dylint-link-version: 6.6.0
+          dylint-toolchain: nightly-2026-11-13
+          cache: true
+          cache-key-suffix: lint
+          save-cache: "false"
+          cargo-registry-cache: false
+          dylint-output-cache: false
+          solo-toolchain-cache: false
+          prebuild-deps: none
+      - name: Sync venv (frozen, no project install)
+        run: uv sync --frozen --group dev --no-install-project --python 3.11
+      - name: Lint all declared targets and Python
+        run: soldr lint --check --cross-dylint --lib --bins
+
   native-shutdown:
     name: Native output shutdown
     needs: preflight
@@ -791,6 +834,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - preflight
+      - lint-release-gate
       - build-wheels-linux-x86
       - build-wheels-linux-arm
       - build-wheels-macos-x86
@@ -842,6 +886,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - preflight
+      - lint-release-gate
       - build-sidecars
       - publish-pypi
       - native-shutdown
@@ -852,6 +897,7 @@ jobs:
       always()
       && inputs.dry_run != true
       && needs.preflight.result == 'success'
+      && needs.lint-release-gate.result == 'success'
       && needs.preflight.outputs.crates_complete != 'true'
       && needs.build-sidecars.result == 'success'
       && needs.native-shutdown.result == 'success'
@@ -954,6 +1000,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - preflight
+      - lint-release-gate
       - build-sidecars
       - build-wheels-linux-x86
       - build-wheels-linux-arm
@@ -971,6 +1018,7 @@ jobs:
       always()
       && inputs.dry_run != true
       && needs.preflight.result == 'success'
+      && needs.lint-release-gate.result == 'success'
       && needs.build-sidecars.result == 'success'
       && needs.build-binaries.result == 'success'
       && needs.sign-windows.result == 'success'
