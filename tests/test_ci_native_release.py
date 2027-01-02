@@ -47,11 +47,11 @@ class NativeReleaseTests(unittest.TestCase):
                 checkouts.count("uses: actions/checkout@v4"),
                 checkouts.count("ref: ${{ inputs.ref || github.sha }}"),
             )
-            self.assertIn(f"      - {name}\n", job("auto-release.yml", "publish-pypi"))
-            for publisher in ("publish-crates", "publish-release"):
-                self.assertIn(
-                    f"needs.{name}.result == 'success'", job("auto-release.yml", publisher)
-                )
+            # Both ways to PyPI start here; PyPI itself needs one of them.
+            for first in ("publish-release", "resume-release"):
+                body = job("auto-release.yml", first)
+                self.assertIn(f"      - {name}\n", body)
+                self.assertNotIn("always()", body)
 
 
 if __name__ == "__main__":

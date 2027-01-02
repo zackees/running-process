@@ -107,6 +107,10 @@ jobs:
           # container's own toolchain. Release wheels on Windows need MSVC
           # link.exe for the native PDB consumed by pdbcopy.
           linker: ${{ inputs.container != '' && 'ld' || (runner.os == 'Windows' && inputs.build-mode == 'release' && 'platform-default') || '' }}
+          # soldr's default code generator on Linux (Forge) also needs glibc
+          # 2.34, and rustc cannot load it in the container (#1397). setup-soldr
+          # exports this choice, so the PEP 517 smoke below uses it too.
+          backend: ${{ inputs.container != '' && 'llvm' || '' }}
 
       - name: Sync
         run: uv sync --frozen --group dev --no-install-project --python 3.11 -v

@@ -153,9 +153,13 @@ def fetch_jsign(dest_dir: Path) -> Path:
 
 def access_token() -> str:
     """Mint an Artifact Signing token from the ``azure/login`` session."""
+    # On Windows this is `az.cmd`, and starting a process by name only finds `.exe`.
+    az = shutil.which("az")
+    if az is None:
+        raise SigningError("az is not on PATH; the Azure CLI mints the signing token")
     completed = subprocess.run(
         [
-            "az",
+            az,
             "account",
             "get-access-token",
             "--resource",

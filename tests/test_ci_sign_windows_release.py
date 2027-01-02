@@ -154,6 +154,28 @@ def test_sign_archives_signs_wheels_and_zips_in_one_call(
     assert members[f"{ZIP_DIR}/LICENSE"] == b"MIT"
 
 
+def test_access_token_starts_az_by_its_full_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On Windows ``az`` is ``az.cmd``, which CreateProcess does not find by name."""
+    az_cmd = r"C:\Program Files\Microsoft SDKs\Azure\CLI2\wbin\az.CMD"
+    started: list[str] = []
+
+    def fake_run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        started.append(command[0])
+        return subprocess.CompletedProcess(command, 0, stdout="token\n")
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(sign.shutil, "which", lambda name: az_cmd if name == "az" else None)
+    monkeypatch.setattr(sign.subprocess, "run", fake_run)
+    assert sign.access_token() == "token"
+    assert started == [az_cmd]
+
+
+def test_access_token_says_when_az_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sign.shutil, "which", lambda _name: None)
+    with pytest.raises(sign.SigningError, match="az is not on PATH"):
+        sign.access_token()
+
+
 def test_resolve_archives_rejects_non_windows_and_empty_globs(tmp_path: Path) -> None:
     with pytest.raises(sign.SigningError, match="no release archive"):
         sign.resolve_archives([str(tmp_path / "*.whl")])
@@ -206,6 +228,7 @@ def test_every_publish_job_waits_for_windows_signing() -> None:
     assert job.index("sign_windows_release.py sign") < job.index("sign_windows_release.py check")
     assert job.index("sign_windows_release.py check") < job.index("upload-artifact")
     assert job.count("overwrite: true") == 4
-    for publisher in ("publish-pypi", "publish-release"):
-        assert "      - sign-windows\n" in _job(workflow, publisher)
-    assert "needs.sign-windows.result == 'success'" in _job(workflow, "publish-release")
+    release = _job(workflow, "publish-release")
+    assert "      - sign-windows\n" in release
+    assert "release_publish.py require-needs" in release
+    assert "      - publish-release\n" in _job(workflow, "publish")

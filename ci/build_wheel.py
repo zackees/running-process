@@ -156,7 +156,8 @@ def build_trampoline(mode: BuildMode, *, env: dict[str, str] | None = None) -> i
             "build",
             "--bin",
             "daemon-trampoline",
-            "--message-format=json",
+            # Compiler errors go to stderr, not into the JSON on stdout.
+            "--message-format=json-render-diagnostics",
             *profile_args,
         ),
         cwd=ROOT,

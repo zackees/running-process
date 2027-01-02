@@ -26,7 +26,7 @@ These need to exist on the repo *before* the first real release runs:
   - Workflow: `auto-release.yml`
   - Environment: `pypi`
 - **GitHub environment `pypi`** with `id-token: write` allowed. The
-  workflow's `publish-pypi` job opts into it via
+  workflow's `publish` and `resume-pypi` jobs opt into it via
   `environment: pypi`.
 - **Repo secret `CARGO_REGISTRY_TOKEN`** containing a crates.io API
   token authorized to publish all six Rust packages, in their release order:
@@ -72,14 +72,48 @@ These need to exist on the repo *before* the first real release runs:
    workflow detects the version change and fires.
 3. Watch the workflow run. The job graph is:
    ```
-   detect-bump -> preflight -> { build-wheels-* x6 , build-binaries (matrix) }
-                            -> publish-pypi
-                            -> publish-crates
-                            -> publish-release
+   detect-bump -> preflight -> { lint, native tests, sidecars, wheels x6, binaries, signing }
+     mode full:    publish-release -> publish      --+
+     mode resume:  resume-release  -> resume-pypi  --+-> publish-crates -> mark-latest
    ```
-   `preflight` queries PyPI and crates.io to set `pypi_complete` /
-   `crates_complete`. Either flag short-circuits its publish job, so
-   re-runs after partial failures are idempotent.
+
+## Publishing order
+
+`ci/release_publish.py` holds the logic; the workflow calls one subcommand per
+step.
+
+1. **GitHub Release.** The files go to a draft. Once all of them are there and
+   match `SHA256SUMS`, the release becomes public, but not "latest".
+2. **PyPI.** The job downloads the release, checks every file with
+   `sha256sum --check`, and uploads those wheels and that sdist.
+3. **crates.io.** It runs only if a PyPI job succeeded. The ConPTY hashes come
+   from the release's own `conpty-sidecar.sha256.toml`.
+4. **Latest.** `install.sh` and `install.ps1` follow the latest release, so it
+   moves last, and never back to an older version.
+
+A published release is never changed. Nothing is built twice for one version,
+so a retry cannot mix files from two builds.
+
+## Recovery
+
+If a job fails after the builds, use **Re-run failed jobs** first: it keeps the
+built files. If that run cannot be repeated, dispatch the workflow again.
+`preflight` looks at GitHub, PyPI and crates.io and picks the mode:
+
+| State of the version | New run |
+| --- | --- |
+| Nothing published, or only a draft release | `full`: builds again and replaces the draft's files |
+| GitHub Release public, PyPI empty or partial | `resume`: builds nothing; PyPI gets the missing files of the release |
+| PyPI complete, crates.io partial | `resume`: PyPI gets nothing, the missing crates are published |
+| Everything published, "latest" still older | `resume`: only "latest" moves |
+| Everything published | Stops: already published |
+| PyPI has a file with other bytes than the release | Stops: release the next version |
+| PyPI or crates.io has the version, but there is no GitHub Release | Stops: release the next version |
+| `dry_run: true` | Builds and signs everything, publishes nothing |
+
+The second to last row is the state of 4.10.21 to 4.10.23. A rebuild has other
+bytes, and its ConPTY sidecars would not match the hashes inside the crates
+that are already public.
 
 ## Soldr release build architecture
 
@@ -132,9 +166,8 @@ build validation, not a simulated upload.
   6. `running-process-py` (depends on `running-process`)
 
   This order is a dependency constraint, not a preference: publishing out
-  of it fails to resolve rather than merely being untidy. Keep it in sync
-  with **both** lists in `auto-release.yml` — `rust_crates` in the
-  preflight job and `PUBLISH_ORDER` in `publish-crates`.
+  of it fails to resolve rather than merely being untidy. The one list is
+  `PUBLISH_ORDER` in `ci/release_publish.py`.
   `cargo publish` already blocks on the sparse-index appearance before
   returning — the index is what the next `cargo publish` reads to
   resolve internal path-deps — so the loop trusts cargo's own wait and
@@ -180,7 +213,7 @@ Current broker and daemon protobuf schemas and code generation live in
 | `Trusted publishing exchange failure ... invalid-publisher` | PyPI doesn't have a trusted publisher row matching `repo:zackees/running-process:environment:pypi` + `workflow:auto-release.yml`. | Add/correct the row in PyPI project settings. Re-run the workflow. |
 | `ERROR: CARGO_REGISTRY_TOKEN secret is not set` | Repo secret missing. | Add the secret with publish scope on all six Rust packages in the documented dependency order, then re-run. |
 | `ci.version_check` ERROR | One manifest didn't get bumped. | Run `uv run --module ci.version_check` locally; fix the file it names; ensure `Cargo.lock` + `uv.lock` regenerated. |
-| Partial crates.io publish (some crates uploaded, later ones not) | Almost always a transient cargo / network issue; the workflow is idempotent. | Re-run the same workflow run. `preflight` skips crates already on crates.io and `publish-crates` skips them in its inner loop. |
+| Partial crates.io publish (some crates uploaded, later ones not) | Almost always a transient cargo / network issue; the workflow is idempotent. | Re-run the failed jobs, or dispatch again. `publish-crates` skips crates that are already on crates.io. |
 | `running-process` was published with a wire-format regression | The 3.2.x→3.3.0 wire change taught us this can happen (proto types now live inside `running-process` itself post-#165). | `cargo yank --version X.Y.Z -p running-process` to block new resolutions. Yank doesn't delete; existing lockfiles keep working. Then bump and publish a corrected version. |
 
 ## Per-platform fallback workflows

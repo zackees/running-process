@@ -27,10 +27,11 @@ def test_release_lint_runs_soldr_lint_on_the_release_commit_and_reads_no_proof()
     assert "skip_lint" not in job
 
 
-@pytest.mark.parametrize("publisher", ["publish-pypi", "publish-crates", "publish-release"])
+@pytest.mark.parametrize("publisher", ["publish-release", "resume-release"])
 def test_nothing_publishes_without_the_release_lint(publisher: str) -> None:
     job = _job(publisher)
     assert "- lint-release-gate\n" in job
-    # A job with `always()` must name the result; others inherit success().
-    if "always()" in job:
-        assert "needs.lint-release-gate.result == 'success'" in job
+    # A job with a status function must check the results itself; others inherit
+    # success(). PyPI, crates.io and "latest" come after one of these two.
+    if re.search(r"(always|cancelled)\(\)", job):
+        assert "release_publish.py require-needs" in job
