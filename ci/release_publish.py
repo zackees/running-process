@@ -21,7 +21,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -105,13 +105,27 @@ class Asset:
 
 
 @dataclass(frozen=True)
+class FileSet:
+    """The files that one place holds: a folder, a release, a registry or a list."""
+
+    assets: tuple[Asset, ...] = ()
+
+    def names(self) -> tuple[str, ...]:
+        return tuple(asset.name for asset in self.assets)
+
+    def sha256(self, name: str) -> str | None:
+        """None when there is no such file."""
+        return next((asset.sha256 for asset in self.assets if asset.name == name), None)
+
+    def without(self, name: str) -> FileSet:
+        return FileSet(tuple(asset for asset in self.assets if asset.name != name))
+
+
+@dataclass(frozen=True)
 class Release:
     tag: str
     is_draft: bool
-    assets: tuple[Asset, ...]
-
-    def digests(self) -> dict[str, str]:
-        return {asset.name: asset.sha256 for asset in self.assets}
+    files: FileSet
 
 
 @dataclass(frozen=True)
@@ -130,6 +144,30 @@ class Plan:
     checkout_ref: str
 
 
+@dataclass(frozen=True)
+class Captured:
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def run_captured(command: Sequence[str], *, timeout: float) -> Captured:
+    """Run a command and collect its output in temporary files.
+
+    Unlike a pipe, a file never fills up, and a process that the command leaves
+    behind cannot keep us waiting. ``running_process`` does this too, but it is
+    not installed on the runners that publish it.
+    """
+    with (
+        tempfile.TemporaryFile("w+", encoding="utf-8") as out,
+        tempfile.TemporaryFile("w+", encoding="utf-8") as err,
+    ):
+        done = subprocess.run(command, stdout=out, stderr=err, check=False, timeout=timeout)
+        out.seek(0)
+        err.seek(0)
+        return Captured(done.returncode, stdout=out.read(), stderr=err.read())
+
+
 class GitHub(Protocol):
     """The few GitHub calls a release needs."""
 
@@ -146,20 +184,12 @@ class GitHub(Protocol):
 class GhCli:
     """``GitHub`` through the ``gh`` command."""
 
-    def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
-        command = ["gh", "release", *args]
+    def _run(self, *args: str) -> Captured:
         try:
-            return subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=False,
-                timeout=LIMITS.gh_timeout_secs,
-            )
+            return run_captured(["gh", "release", *args], timeout=LIMITS.gh_timeout_secs)
         except subprocess.TimeoutExpired:
             reason = f"no answer within {LIMITS.gh_timeout_secs} s"
-            return subprocess.CompletedProcess(command, 1, stdout="", stderr=reason)
+            return Captured(1, stdout="", stderr=reason)
 
     def _require(self, *args: str) -> str:
         done = self._run(*args)
@@ -211,9 +241,9 @@ class GhCli:
 
 
 def head_commit() -> str:
-    done = subprocess.run(
-        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=30
-    )
+    done = run_captured(["git", "rev-parse", "HEAD"], timeout=30)
+    if done.returncode != 0:
+        raise ReleaseError(f"git rev-parse HEAD failed: {done.stderr.strip()}")
     return done.stdout.strip()
 
 
@@ -266,13 +296,13 @@ def parse_release(raw: str) -> Release:
     return Release(
         tag=data["tagName"],
         is_draft=data["isDraft"],
-        assets=tuple(parse_asset(row) for row in data["assets"]),
+        files=FileSet(tuple(parse_asset(row) for row in data["assets"])),
     )
 
 
-def parse_pypi_digests(raw: bytes) -> dict[str, str]:
+def parse_pypi_files(raw: bytes) -> FileSet:
     data = cast(_PypiJson, json.loads(raw))
-    return {row["filename"]: row["digests"]["sha256"] for row in data["urls"]}
+    return FileSet(tuple(Asset(row["filename"], row["digests"]["sha256"]) for row in data["urls"]))
 
 
 def parse_unsuccessful_needs(raw: str) -> tuple[str, ...]:
@@ -287,7 +317,7 @@ def parse_unsuccessful_needs(raw: str) -> tuple[str, ...]:
 
 
 class Registries(Protocol):
-    def pypi_files(self, version: str) -> dict[str, str]: ...
+    def pypi_files(self, version: str) -> FileSet: ...
     def published_crates(self, version: str) -> tuple[str, ...]: ...
 
 
@@ -315,9 +345,9 @@ class HttpRegistries:
             raise ReleaseError(f"{url}: {problem}")
         raise AssertionError("unreachable")
 
-    def pypi_files(self, version: str) -> dict[str, str]:
+    def pypi_files(self, version: str) -> FileSet:
         raw = self._get(f"https://pypi.org/pypi/running-process/{version}/json")
-        return {} if raw is None else parse_pypi_digests(raw)
+        return FileSet() if raw is None else parse_pypi_files(raw)
 
     def published_crates(self, version: str) -> tuple[str, ...]:
         return tuple(
@@ -362,7 +392,7 @@ def make_plan(
 
     found = [github.find(name) for name in dict.fromkeys((tag, version, f"v{version}"))]
     public = [release for release in found if release is not None and not release.is_draft]
-    pypi = registries.pypi_files(version)
+    pypi = registries.pypi_files(version).names()
     crates = registries.published_crates(version)
 
     if not public:
@@ -376,7 +406,7 @@ def make_plan(
         return Plan(Mode.FULL, tag, candidate.commit)
 
     release = public[0]
-    expected = python_files(tuple(release.digests()), version)
+    expected = python_files(release.files.names(), version)
     registries_done = set(expected) <= set(pypi) and set(crates) == set(PUBLISH_ORDER)
     if registries_done and not should_be_latest(release.tag, github.latest_tag()):
         raise ReleaseError(f"{release.tag} is already published everywhere")
@@ -394,25 +424,26 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def local_digests(folder: Path) -> dict[str, str]:
-    return {path.name: sha256_of(path) for path in sorted(folder.iterdir()) if path.is_file()}
+def files_in(folder: Path) -> FileSet:
+    paths = sorted(path for path in folder.iterdir() if path.is_file())
+    return FileSet(tuple(Asset(path.name, sha256_of(path)) for path in paths))
 
 
 def write_checksums(folder: Path) -> None:
     """List every file but the list itself, in the format of ``sha256sum``."""
     target = folder / CHECKSUMS
     target.unlink(missing_ok=True)
-    digests = local_digests(folder)
-    if not digests:
+    assets = files_in(folder).assets
+    if not assets:
         raise ReleaseError(f"no files to release in {folder}")
     target.write_text(
-        "".join(f"{digest}  {name}\n" for name, digest in digests.items()),
+        "".join(f"{asset.sha256}  {asset.name}\n" for asset in assets),
         encoding="utf-8",
         newline="\n",
     )
 
 
-def parse_checksums(text: str) -> dict[str, str]:
+def parse_checksums(text: str) -> FileSet:
     result: dict[str, str] = {}
     for line in text.splitlines():
         match = re.fullmatch(r"([0-9a-f]{64}) [ *](\S.*)", line)
@@ -421,12 +452,13 @@ def parse_checksums(text: str) -> dict[str, str]:
         result[match[2]] = match[1]
     if not result:
         raise ReleaseError(f"{CHECKSUMS} is empty")
-    return result
+    return FileSet(tuple(Asset(name, digest) for name, digest in result.items()))
 
 
-def differences(expected: Mapping[str, str], actual: Mapping[str, str]) -> list[str]:
+def differences(expected: FileSet, actual: FileSet) -> list[str]:
     """Names that are missing, unexpected, or have other bytes."""
-    return sorted(name for name in {*expected, *actual} if expected.get(name) != actual.get(name))
+    names = {*expected.names(), *actual.names()}
+    return sorted(name for name in names if expected.sha256(name) != actual.sha256(name))
 
 
 # ── Steps ────────────────────────────────────────────────────────────────────
@@ -453,10 +485,10 @@ def create_draft(github: GitHub, candidate: Candidate, *, repo: str, folder: Pat
     """
     tag, version = candidate.tag, candidate.version
     write_checksums(folder)
-    wanted = local_digests(folder)
+    wanted = files_in(folder)
     release = github.find(tag)
     if release is not None and not release.is_draft:
-        other = differences(wanted, release.digests())
+        other = differences(wanted, release.files)
         if other:
             raise ReleaseError(
                 f"{tag} is already published with other files: {', '.join(other)}. "
@@ -469,16 +501,18 @@ def create_draft(github: GitHub, candidate: Candidate, *, repo: str, folder: Pat
         github.create_draft(tag, f"running-process {version}", notes, candidate.commit)
 
     for _ in range(LIMITS.upload_attempts):
-        present = _require_release(github, tag).digests()
-        for name in sorted(set(present) - set(wanted)):
+        present = _require_release(github, tag).files
+        for name in sorted(set(present.names()) - set(wanted.names())):
             github.delete_asset(tag, name)
-        missing = [name for name in wanted if present.get(name) != wanted[name]]
+        missing = [
+            asset.name for asset in wanted.assets if present.sha256(asset.name) != asset.sha256
+        ]
         if not missing:
-            print(f"draft {tag} holds all {len(wanted)} files")
+            print(f"draft {tag} holds all {len(wanted.assets)} files")
             return
-        print(f"sending {len(missing)} of {len(wanted)} files to {tag}", flush=True)
+        print(f"sending {len(missing)} of {len(wanted.assets)} files to {tag}", flush=True)
         github.upload(tag, [folder / name for name in missing])
-    left = differences(wanted, _require_release(github, tag).digests())
+    left = differences(wanted, _require_release(github, tag).files)
     if left:
         raise ReleaseError(f"draft {tag} is incomplete: {', '.join(left)}")
 
@@ -486,17 +520,15 @@ def create_draft(github: GitHub, candidate: Candidate, *, repo: str, folder: Pat
 def publish(github: GitHub, *, tag: str) -> None:
     """Make the release public, but not "latest", once all its files are there."""
     release = _require_release(github, tag)
-    actual = release.digests()
-    if CHECKSUMS not in actual:
+    if CHECKSUMS not in release.files.names():
         raise ReleaseError(f"{tag} has no {CHECKSUMS}")
-    del actual[CHECKSUMS]
     expected = parse_checksums(github.download(tag, CHECKSUMS).decode("utf-8"))
-    wrong = differences(expected, actual)
+    wrong = differences(expected, release.files.without(CHECKSUMS))
     if wrong:
         raise ReleaseError(f"{tag} does not match its {CHECKSUMS}: {', '.join(wrong)}")
     if release.is_draft:
         github.publish(tag)
-    print(f"{tag} is public with {len(expected)} verified files")
+    print(f"{tag} is public with {len(expected.assets)} verified files")
 
 
 def stage_pypi(registries: Registries, *, version: str, folder: Path, dist: Path) -> bool:
@@ -512,7 +544,7 @@ def stage_pypi(registries: Registries, *, version: str, folder: Path, dist: Path
     dist.mkdir(parents=True, exist_ok=True)
     staged = False
     for name in files:
-        there = published.get(name)
+        there = published.sha256(name)
         if there is None:
             shutil.copy2(folder / name, dist / name)
             staged = True

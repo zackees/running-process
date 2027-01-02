@@ -7,6 +7,7 @@ import io
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -32,9 +33,14 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    data: bytes
+
+
 @dataclass
 class StoredRelease:
-    files: dict[str, bytes] = field(default_factory=dict)
+    files: dict[str, StoredFile] = field(default_factory=dict)
     is_draft: bool = True
     target: str = ""
 
@@ -52,8 +58,8 @@ class FakeGitHub:
         stored = self.releases.get(tag)
         if stored is None:
             return None
-        assets = tuple(rel.Asset(name, sha(data)) for name, data in stored.files.items())
-        return rel.Release(tag=tag, is_draft=stored.is_draft, assets=assets)
+        assets = tuple(rel.Asset(name, sha(file.data)) for name, file in stored.files.items())
+        return rel.Release(tag=tag, is_draft=stored.is_draft, files=rel.FileSet(assets))
 
     def latest_tag(self) -> str | None:
         return self.latest
@@ -71,7 +77,7 @@ class FakeGitHub:
         stored = self._draft(tag)
         keep = self.drop_after.pop(0) if self.drop_after else len(files)
         for path in files[:keep]:
-            stored.files[path.name] = path.read_bytes()
+            stored.files[path.name] = StoredFile(path.read_bytes())
             self.sent.append(path.name)
         return keep == len(files)
 
@@ -79,7 +85,7 @@ class FakeGitHub:
         del self._draft(tag).files[name]
 
     def download(self, tag: str, name: str) -> bytes:
-        return self.releases[tag].files[name]
+        return self.releases[tag].files[name].data
 
     def publish(self, tag: str) -> None:
         self._draft(tag).is_draft = False
@@ -91,14 +97,24 @@ class FakeGitHub:
 
 @dataclass
 class FakeRegistries:
-    pypi: dict[str, str] = field(default_factory=dict)
+    pypi: rel.FileSet = field(default_factory=rel.FileSet)
     crates: tuple[str, ...] = ()
 
-    def pypi_files(self, version: str) -> dict[str, str]:
-        return dict(self.pypi)
+    def pypi_files(self, version: str) -> rel.FileSet:
+        return self.pypi
 
     def published_crates(self, version: str) -> tuple[str, ...]:
         return self.crates
+
+
+def held(name: str, sha256: str) -> rel.FileSet:
+    return rel.FileSet((rel.Asset(name, sha256),))
+
+
+@dataclass(frozen=True)
+class Staged:
+    upload: bool
+    files: tuple[str, ...]
 
 
 class ReleaseCase(unittest.TestCase):
@@ -130,10 +146,15 @@ class ReleaseCase(unittest.TestCase):
         candidate = rel.Candidate(tag, VERSION, "abc123")
         return rel.make_plan(self.github, self.registries, candidate, dry_run=dry_run)
 
-    def stage(self, folder: Path) -> tuple[bool, list[str]]:
+    def stage(self, folder: Path) -> Staged:
         dist = self.root / "dist"
-        staged = rel.stage_pypi(self.registries, version=VERSION, folder=folder, dist=dist)
-        return staged, sorted(path.name for path in dist.iterdir())
+        upload = rel.stage_pypi(self.registries, version=VERSION, folder=folder, dist=dist)
+        return Staged(upload, tuple(sorted(path.name for path in dist.iterdir())))
+
+    def complete_pypi(self, folder: Path) -> None:
+        self.registries.pypi = rel.FileSet(
+            tuple(rel.Asset(name, rel.sha256_of(folder / name)) for name in (WHEEL, WHEEL_2, SDIST))
+        )
 
 
 class PlanTests(ReleaseCase):
@@ -142,7 +163,7 @@ class PlanTests(ReleaseCase):
 
     def test_dry_run_never_publishes_whatever_is_there(self):
         self.release()
-        self.registries.pypi = {WHEEL: "other"}
+        self.registries.pypi = held(WHEEL, "other")
         self.assertEqual(self.plan(dry_run=True).mode, rel.Mode.DRY_RUN)
 
     def test_draft_from_a_failed_run_is_built_again(self):
@@ -159,7 +180,7 @@ class PlanTests(ReleaseCase):
 
     def test_partial_pypi_resumes(self):
         folder = self.release()
-        self.registries.pypi = {WHEEL: rel.sha256_of(folder / WHEEL)}
+        self.registries.pypi = held(WHEEL, rel.sha256_of(folder / WHEEL))
         self.assertEqual(self.plan().mode, rel.Mode.RESUME)
 
     def test_partial_crates_resume(self):
@@ -184,18 +205,13 @@ class PlanTests(ReleaseCase):
     def test_registry_files_without_a_release_are_refused(self):
         """4.10.21 to 4.10.23 are on crates.io only; a rebuild cannot match them."""
         for pypi, crates, where in (
-            ({WHEEL: "x", SDIST: "y"}, (), "PyPI"),
-            ({}, rel.PUBLISH_ORDER, "crates.io"),
-            ({WHEEL: "x"}, rel.PUBLISH_ORDER[:1], "PyPI and crates.io"),
+            (held(SDIST, "x"), (), "PyPI"),
+            (rel.FileSet(), rel.PUBLISH_ORDER, "crates.io"),
+            (held(WHEEL, "x"), rel.PUBLISH_ORDER[:1], "PyPI and crates.io"),
         ):
             self.registries = FakeRegistries(pypi, crates)
             with self.assertRaisesRegex(rel.ReleaseError, f"already on {where}, .*next version"):
                 self.plan()
-
-    def complete_pypi(self, folder: Path) -> None:
-        self.registries.pypi = {
-            name: rel.sha256_of(folder / name) for name in (WHEEL, WHEEL_2, SDIST)
-        }
 
 
 class DraftTests(ReleaseCase):
@@ -223,12 +239,12 @@ class DraftTests(ReleaseCase):
 
     def test_new_build_replaces_an_old_draft_completely(self):
         self.draft(self.build("old", salt=b"old"))
-        self.github.releases[VERSION].files["stale.zip"] = b"stale"
+        self.github.releases[VERSION].files["stale.zip"] = StoredFile(b"stale")
         folder = self.build("new")
         self.draft(folder)
         self.assertEqual(
             self.github.releases[VERSION].files,
-            {path.name: path.read_bytes() for path in folder.iterdir()},
+            {path.name: StoredFile(path.read_bytes()) for path in folder.iterdir()},
         )
 
     def test_published_release_accepts_the_same_files_only(self):
@@ -247,9 +263,9 @@ class DraftTests(ReleaseCase):
                 self.draft(self.build())
                 files = self.github.releases[VERSION].files
                 if change == "changed":
-                    files[WHEEL] = b"tampered"
+                    files[WHEEL] = StoredFile(b"tampered")
                 elif change == "extra":
-                    files["extra.whl"] = b"extra"
+                    files["extra.whl"] = StoredFile(b"extra")
                 elif change == "missing":
                     del files[WHEEL]
                 else:
@@ -264,30 +280,28 @@ class DraftTests(ReleaseCase):
         folder = self.build()
         rel.write_checksums(folder)
         check = ["sha256sum", "--check", "--strict", rel.CHECKSUMS]
-        self.assertEqual(subprocess.run(check, cwd=folder, capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(check, cwd=folder, timeout=60).returncode, 0)
         (folder / WHEEL).write_bytes(b"tampered")
-        self.assertNotEqual(subprocess.run(check, cwd=folder, capture_output=True).returncode, 0)
+        self.assertNotEqual(subprocess.run(check, cwd=folder, timeout=60).returncode, 0)
 
 
 class PypiTests(ReleaseCase):
     def test_all_wheels_and_the_sdist_go_to_an_empty_pypi(self):
-        self.assertEqual(self.stage(self.release()), (True, [WHEEL, WHEEL_2, SDIST]))
+        self.assertEqual(self.stage(self.release()), Staged(True, (WHEEL, WHEEL_2, SDIST)))
 
     def test_partial_pypi_gets_only_the_missing_files_of_the_release(self):
         folder = self.release()
-        self.registries.pypi = {WHEEL: rel.sha256_of(folder / WHEEL)}
-        self.assertEqual(self.stage(folder), (True, [WHEEL_2, SDIST]))
+        self.registries.pypi = held(WHEEL, rel.sha256_of(folder / WHEEL))
+        self.assertEqual(self.stage(folder), Staged(True, (WHEEL_2, SDIST)))
 
     def test_complete_pypi_gets_nothing(self):
         folder = self.release()
-        self.registries.pypi = {
-            name: rel.sha256_of(folder / name) for name in (WHEEL, WHEEL_2, SDIST)
-        }
-        self.assertEqual(self.stage(folder), (False, []))
+        self.complete_pypi(folder)
+        self.assertEqual(self.stage(folder), Staged(False, ()))
 
     def test_other_bytes_on_pypi_stop_the_release(self):
         folder = self.release()
-        self.registries.pypi = {WHEEL_2: "0" * 64}
+        self.registries.pypi = held(WHEEL_2, "0" * 64)
         with self.assertRaisesRegex(rel.ReleaseError, "other bytes"):
             self.stage(folder)
 
@@ -319,8 +333,8 @@ class LatestTests(ReleaseCase):
 
 class GhCliTests(unittest.TestCase):
     def find(self, returncode: int, stderr: str) -> rel.Release | None:
-        done = subprocess.CompletedProcess(["gh"], returncode, stdout="", stderr=stderr)
-        with mock.patch.object(subprocess, "run", return_value=done):
+        done = rel.Captured(returncode, stdout="", stderr=stderr)
+        with mock.patch.object(rel, "run_captured", return_value=done):
             return rel.GhCli().find(VERSION)
 
     def test_only_not_found_means_no_release(self):
@@ -335,7 +349,14 @@ class GhCliTests(unittest.TestCase):
             '{"name":"b","state":"starter","digest":"sha256:bb"},'
             '{"name":"c","state":"uploaded","digest":null}]}'
         )
-        self.assertEqual(release.digests(), {"a": "aa", "b": "", "c": ""})
+        self.assertEqual(
+            release.files.assets, (rel.Asset("a", "aa"), rel.Asset("b", ""), rel.Asset("c", ""))
+        )
+
+    def test_both_streams_and_the_exit_code_are_collected(self):
+        code = "import sys; print('x' * 200_000); print('why', file=sys.stderr); sys.exit(3)"
+        done = rel.run_captured([sys.executable, "-c", code], timeout=60)
+        self.assertEqual(done, rel.Captured(3, stdout="x" * 200_000 + "\n", stderr="why\n"))
 
     def test_a_gh_that_hangs_is_a_failure(self):
         hangs = subprocess.TimeoutExpired(["gh"], 1)
@@ -360,7 +381,7 @@ class HttpTests(unittest.TestCase):
 
         registries = rel.HttpRegistries(sleep=lambda _secs: None)
         with mock.patch("urllib.request.urlopen", side_effect=failing(404)):
-            self.assertEqual(registries.pypi_files(VERSION), {})
+            self.assertEqual(registries.pypi_files(VERSION), rel.FileSet())
             self.assertEqual(registries.published_crates(VERSION), ())
         with mock.patch("urllib.request.urlopen", side_effect=failing(503)) as opened:
             with self.assertRaisesRegex(rel.ReleaseError, "HTTP 503"):
