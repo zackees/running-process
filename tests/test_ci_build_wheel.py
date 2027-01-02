@@ -92,7 +92,7 @@ class ManylinuxCodegenTest(unittest.TestCase):
         """soldr's default Linux code generator needs glibc 2.34; manylinux_2_28 has 2.28."""
         workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "_build.yml"
         self.assertIn(
-            "codegen-backend: ${{ inputs.container != '' && 'llvm' || '' }}",
+            "\n          backend: ${{ inputs.container != '' && 'llvm' || '' }}\n",
             workflow.read_text(encoding="utf-8"),
         )
 
