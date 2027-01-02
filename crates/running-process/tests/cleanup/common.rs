@@ -4,6 +4,15 @@ use running_process::broker::manifest;
 use running_process::broker::protocol::{
     CacheManifest, CacheRoot, CacheRootKind, StorageDisposition,
 };
+use running_process::daemon_registration::retention::Retention;
+
+/// Declare the manifest's first root per-version, with a free lease beside it.
+pub fn declare_per_version(manifest: &mut CacheManifest) {
+    let root = std::path::PathBuf::from(&manifest.roots[0].path);
+    let lease = root.with_extension("lease");
+    std::fs::write(&lease, b"").unwrap();
+    Retention::per_version(lease, root.parent().unwrap()).declare(&mut manifest.roots[0]);
+}
 
 pub fn sample_manifest(
     service: &str,

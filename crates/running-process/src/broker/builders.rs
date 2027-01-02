@@ -40,6 +40,7 @@ use crate::daemon_registration::manifest::{
 use crate::daemon_registration::protocol::{
     BrokerIsolation, CacheManifest, CacheRoot, CacheRootKind, ServiceDefinition,
 };
+use crate::daemon_registration::retention::Retention;
 use crate::daemon_registration::service_def_loader::{
     service_definition_dir, validate_service_definition_for_service, write_service_definition,
     ServiceDefinitionError,
@@ -190,6 +191,21 @@ impl CacheManifestBuilder {
             kind: kind as i32,
             ..Default::default()
         });
+        self
+    }
+
+    /// Append one cache root that declares whether it expires with this
+    /// version.
+    pub fn retained_root(
+        mut self,
+        kind: CacheRootKind,
+        path: impl Into<String>,
+        retention: &Retention,
+    ) -> Self {
+        self = self.root(kind, path);
+        if let Some(root) = self.manifest.roots.last_mut() {
+            retention.declare(root);
+        }
         self
     }
 

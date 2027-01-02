@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use crate::daemon_registration as backend;
 
+pub use backend::retention::{Lease, Retention};
+
 /// The v1 cache-root categories used by real registration consumers.
 ///
 /// [`Self::Unknown`] preserves a decoded additive wire value without exposing
@@ -182,7 +184,7 @@ fn service_error(
 #[derive(Clone, Debug)]
 pub struct CacheManifestBuilder {
     inner: backend::builders::CacheManifestBuilder,
-    roots: Vec<(i32, String)>,
+    roots: Vec<(i32, String, Option<Retention>)>,
 }
 
 impl CacheManifestBuilder {
@@ -205,7 +207,20 @@ impl CacheManifestBuilder {
     /// Append one root, retaining caller order in the v1 record.
     #[must_use]
     pub fn root(mut self, kind: CacheRootKind, path: impl Into<String>) -> Self {
-        self.roots.push((kind.into_backend(), path.into()));
+        self.roots.push((kind.into_backend(), path.into(), None));
+        self
+    }
+
+    /// Append one root that declares whether it expires with this version.
+    #[must_use]
+    pub fn retained_root(
+        mut self,
+        kind: CacheRootKind,
+        path: impl Into<String>,
+        retention: Retention,
+    ) -> Self {
+        self.roots
+            .push((kind.into_backend(), path.into(), Some(retention)));
         self
     }
 
@@ -215,10 +230,16 @@ impl CacheManifestBuilder {
         manifest.roots = self
             .roots
             .into_iter()
-            .map(|(kind, path)| backend::protocol::CacheRoot {
-                kind,
-                path,
-                ..Default::default()
+            .map(|(kind, path, retention)| {
+                let mut root = backend::protocol::CacheRoot {
+                    kind,
+                    path,
+                    ..Default::default()
+                };
+                if let Some(retention) = retention {
+                    retention.declare(&mut root);
+                }
+                root
             })
             .collect();
         backend::manifest::manifest_with_self_sha256(&manifest)
@@ -329,6 +350,11 @@ impl CacheManifest {
     #[must_use]
     pub fn has_sha256_seal(&self) -> bool {
         self.inner.self_sha256.len() == 32
+    }
+
+    /// What each root declares, in the same order as [`Self::roots`].
+    pub fn root_retentions(&self) -> impl ExactSizeIterator<Item = Option<Retention>> + '_ {
+        self.inner.roots.iter().map(Retention::of)
     }
 
     /// Ordered cache roots retained by the manifest.

@@ -335,6 +335,10 @@ running-process-cleanup uninstall zccache --keep-config
 running-process-cleanup instances --json
 ```
 
+`prune` selects only roots declared `Retention::PerVersion` whose lease file
+exists and is not locked (see `daemon_registration::retention`). A root with no
+declaration is kept.
+
 For GitHub Actions cache restores, run verification after `actions/cache@v4`
 restores daemon state. Manifests from a prior runner boot are reported as stale:
 

@@ -42,7 +42,7 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Prune dormant or explicitly-selected cache roots.
+    /// Prune per-version cache roots whose daemon lease is free.
     Prune {
         /// Select manifests dormant for this duration, e.g. 30d, 12h.
         #[arg(long)]
