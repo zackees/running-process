@@ -160,7 +160,10 @@ def _wait_impl(
         while True:
             code = process.poll()
             if code is not None:
-                code = process._proc.wait(timeout=0)
+                # The child has exited. A zero budget would also cover collecting its
+                # last output and report Timeout while that is still arriving;
+                # without one the drain keeps its own bound.
+                code = process._proc.wait(timeout=None)
                 break
             if deadline is not None and time.time() >= deadline:
                 process._handle_timeout(effective_timeout)

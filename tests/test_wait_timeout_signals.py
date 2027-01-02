@@ -177,6 +177,19 @@ def test_wait_echo_includes_stderr(capsys: pytest.CaptureFixture[str]) -> None:
     assert captured.err == ""
 
 
+def test_wait_echo_returns_exit_code_while_output_pipe_is_still_open() -> None:
+    # The child exits at once; its own child keeps stdout open a little longer.
+    script = (
+        "import subprocess, sys\n"
+        "print('ready', flush=True)\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(0.5)'])\n"
+    )
+    seen: list[str] = []
+    process = RunningProcess([sys.executable, "-c", script], timeout=30)
+    assert process.wait(echo=seen.append) == 0
+    assert seen == ["ready"]
+
+
 def test_echo_true_is_safe_for_ascii_console(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_stdout = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
     monkeypatch.setattr(sys, "stdout", fake_stdout)
