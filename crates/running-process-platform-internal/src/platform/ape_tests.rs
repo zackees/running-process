@@ -246,6 +246,57 @@ fn the_fork_lock_admits_spawns_together_and_writers_alone() {
     assert_eq!(result.unwrap(), 3);
 }
 
+/// A flush can take seconds on a busy disk, so no spawn may wait for it.
+#[test]
+fn spawns_are_admitted_while_an_install_is_flushed() {
+    if LOADER_HOST == LoaderHost::None {
+        return; // nothing is ever installed on a host that runs APE natively
+    }
+    let root = tempfile::tempdir().unwrap();
+    let mut admitted = false;
+    install_with(&root.path().join("cache"), b"bytes", "ape", |file| {
+        // Other tests may hold the lock for a moment; this install must not.
+        let give_up = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !admitted && std::time::Instant::now() < give_up {
+            admitted = FORK_LOCK.try_read().is_ok();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        file.sync_all()
+    })
+    .expect("installed");
+    assert!(admitted, "the fork lock was held across the flush");
+}
+
+/// Launches that start together must not each write and flush the same file.
+#[test]
+fn simultaneous_installs_write_the_file_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const LAUNCHES: usize = 48;
+
+    if LOADER_HOST == LoaderHost::None {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let cache = root.path().join("cache");
+    let flushes = AtomicUsize::new(0);
+    let together = std::sync::Barrier::new(LAUNCHES);
+    std::thread::scope(|scope| {
+        for _ in 0..LAUNCHES {
+            scope.spawn(|| {
+                together.wait();
+                let installed = install_with(&cache, b"bytes", "ape", |file| {
+                    flushes.fetch_add(1, Ordering::Relaxed);
+                    // Long enough for every other launch to reach the install.
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    file.sync_all()
+                });
+                assert_eq!(installed, Some(cache.join("ape")));
+            });
+        }
+    });
+    assert_eq!(flushes.load(Ordering::Relaxed), 1);
+}
+
 #[cfg(feature = "ape-loader")]
 mod embedded {
     use super::*;
