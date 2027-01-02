@@ -23,7 +23,10 @@ def job(workflow: str, name: str) -> str:
 class NativeReleaseTests(unittest.TestCase):
     def test_pushes_select_linux_only(self):
         gate = "(inputs.native || github.event_name == 'workflow_dispatch')"
-        self.assertIn(gate, job("ci-output-shutdown.yml", "shutdown"))
+        self.assertIn("if: ${{ inputs.native }}", job("ci-output-shutdown.yml", "shutdown-native"))
+        linux = job("ci-output-shutdown.yml", "shutdown")
+        self.assertNotIn("macos", linux)
+        self.assertNotIn("windows", linux)
         self.assertIn(gate, job("independent-spawn.yml", "scheduler"))
 
     def test_nightly_calls_the_native_jobs(self):

@@ -2,6 +2,10 @@ name: Native output shutdown
 
 on:
   workflow_dispatch:
+    inputs:
+      native:
+        type: boolean
+        default: true
   # ci.yml (nightly, full dispatch) and auto-release.yml call this with
   # native: true; pushes run the Linux jobs only.
   workflow_call:
@@ -45,11 +49,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON((inputs.native || github.event_name == 'workflow_dispatch')
-          && '[{"os":"ubuntu-24.04","label":"linux-x86"},{"os":"ubuntu-24.04-arm","label":"linux-arm"},{"os":"macos-15-intel","label":"macos-x86"},{"os":"macos-15","label":"macos-arm"},{"os":"windows-latest","label":"windows-x86"},{"os":"windows-11-arm","label":"windows-arm"}]'
-          || '[{"os":"ubuntu-24.04","label":"linux-x86"},{"os":"ubuntu-24.04-arm","label":"linux-arm"}]') }}
-    steps:
+        include:
+          - { os: ubuntu-24.04, label: linux-x86 }
+          - { os: ubuntu-24.04-arm, label: linux-arm }
+    steps: &shutdown-steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
@@ -85,3 +88,19 @@ jobs:
           path: logs/
           if-no-files-found: ignore
           retention-days: 7
+
+  # macOS and Windows: nightly, release and manual runs only (GEN-050).
+  shutdown-native:
+    name: output-shutdown (${{ matrix.label }})
+    if: ${{ inputs.native }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, label: macos-x86 }
+          - { os: macos-15, label: macos-arm }
+          - { os: windows-latest, label: windows-x86 }
+          - { os: windows-11-arm, label: windows-arm }
+    steps: *shutdown-steps
