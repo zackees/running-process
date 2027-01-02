@@ -616,7 +616,7 @@ tests. One in ten otherwise trusted heads still runs lint remotely for audit.
 `running_process_env_literal` rejects direct string literals for
 `RUNNING_PROCESS_*` controls in `std::env` calls, and
 `running_process_platform_boundary` checks the platform boundary. Both use the
-workspace nightly, `nightly-2026-11-13`, with Dylint 6.6.0. Their negative
+workspace nightly, `nightly-2026-11-13`, with Dylint 6.8.0. Their negative
 fixture suites run in the hosted lint job.
 
 On local developer machines, `./test` also runs the Linux Docker preflight so Windows and macOS development catches Linux wheel, lint, and non-live pytest regressions before push. GitHub-hosted Actions skip that Docker-only preflight and run the native platform suite directly.
