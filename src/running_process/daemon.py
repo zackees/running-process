@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -68,6 +70,34 @@ def trampoline_available() -> bool:
         return False
 
 
+def _copy_trampoline(source: Path, dest: Path) -> None:
+    """Copy a trampoline to *dest* so that no one ever sees a partial file.
+
+    The copy is made under a temporary name and then renamed. A plain copy
+    would write into the file a running daemon was started from, which fails
+    with "Text file busy" on Linux.
+    """
+    fd, temp_name = tempfile.mkstemp(prefix=".tmp-", dir=dest.parent)
+    os.close(fd)
+    temp = Path(temp_name)
+    try:
+        shutil.copyfile(source, temp)
+        # Flush first, so a crash cannot leave an empty file under the final name.
+        with open(temp, "rb+") as copied:
+            os.fsync(copied.fileno())
+        shutil.copymode(source, temp)
+        # macOS: re-sign after copy to keep Gatekeeper happy.
+        if sys.platform == "darwin":
+            subprocess.run(
+                ["codesign", "--force", "--sign", "-", str(temp)],
+                check=False,
+                capture_output=True,
+            )
+        os.replace(temp, dest)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def trampoline_source_path() -> Path:
     """Return the path to the trampoline binary in the app assets dir.
 
@@ -75,10 +105,11 @@ def trampoline_source_path() -> Path:
     assets directory so that hard links from runtime/ always target a stable
     location on the same filesystem as ~/.running-process/. Use
     :func:`trampoline_available` to probe availability without raising.
-    """
-    ext = ".exe" if sys.platform == "win32" else ""
-    dest = assets_dir() / f"daemon-trampoline{ext}"
 
+    The file name contains a hash of the bundled binary, so package versions
+    with different trampolines each get their own file. Files of other versions
+    are left alone because daemons may still be running from them.
+    """
     bundled = _bundled_trampoline_path()
     if not bundled.exists():
         raise FileNotFoundError(
@@ -86,16 +117,17 @@ def trampoline_source_path() -> Path:
             "Was the package built with trampoline support?"
         )
 
-    # Copy if missing or outdated (different size).
-    if not dest.exists() or dest.stat().st_size != bundled.stat().st_size:
-        shutil.copy2(bundled, dest)
-        # macOS: re-sign after copy to keep Gatekeeper happy.
-        if sys.platform == "darwin":
-            subprocess.run(
-                ["codesign", "--force", "--sign", "-", str(dest)],
-                check=False,
-                capture_output=True,
-            )
+    digest = hashlib.sha256(bundled.read_bytes()).hexdigest()[:16]
+    ext = ".exe" if sys.platform == "win32" else ""
+    dest = assets_dir() / f"daemon-trampoline-{digest}{ext}"
+    if not dest.exists():
+        try:
+            _copy_trampoline(bundled, dest)
+        except OSError:
+            # Windows refuses the rename if another process created the same
+            # file first and already runs it. That file is just as good.
+            if not dest.exists():
+                raise
 
     return dest
 
@@ -123,13 +155,7 @@ def hard_link_trampoline(name: str) -> Path:
     try:
         os.link(source, dest)
     except OSError:
-        shutil.copy2(source, dest)
-        if sys.platform == "darwin":
-            subprocess.run(
-                ["codesign", "--force", "--sign", "-", str(dest)],
-                check=False,
-                capture_output=True,
-            )
+        _copy_trampoline(source, dest)
 
     return dest
 

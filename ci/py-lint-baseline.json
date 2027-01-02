@@ -99,7 +99,7 @@
       "ci/tiny_pdb.py": 1,
       "ci/verify_release_symbols.py": 1,
       "src/running_process/cli.py": 4,
-      "src/running_process/daemon.py": 3,
+      "src/running_process/daemon.py": 2,
       "src/running_process/dashboard.py": 2,
       "tests/encoding/test_windows_console_encoding.py": 1,
       "tests/test_ci_keyboard_interrupt_checker.py": 1,
