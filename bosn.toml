@@ -15,7 +15,9 @@ repo = { source = ".", destination = "/work", readonly = true }
 # memory available to that build, so bound both the build scheduler and the
 # compiler/cache wrapper here. Stack environment participates in Bosn's
 # generation digest, ensuring changed limits replace a stale container.
+# soldr-lint-ci: allow managed-build-defaults -- Docker CPU count overstates its memory
 CARGO_BUILD_JOBS = "2"
+# soldr-lint-ci: allow managed-build-defaults -- Docker CPU count overstates its memory
 SOLDR_JOBS = "2"
 UV_CONCURRENT_BUILDS = "1"
 
