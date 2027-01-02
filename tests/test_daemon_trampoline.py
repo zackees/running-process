@@ -8,7 +8,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -357,3 +359,155 @@ class TestDaemonHelpers(unittest.TestCase):
         self.assertTrue(d.exists())
         cleanup_runtime(name)
         self.assertFalse(d.exists())
+
+
+class TestSharedTrampoline(unittest.TestCase):
+    """Several package versions share one per-user trampoline folder (#1425)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="shared-trampoline-", ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmpdir = Path(tmp.name)
+        # Never touch the real per-user folder, on any platform.
+        env = mock.patch.dict(
+            os.environ,
+            {name: str(self.tmpdir) for name in ("XDG_DATA_HOME", "LOCALAPPDATA", "HOME")},
+        )
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _package(self, label: str, content: bytes) -> Path:
+        """Write one package version's bundled trampoline."""
+        bundled = self.tmpdir / f"package-{label}"
+        bundled.write_bytes(content)
+        bundled.chmod(0o755)
+        return bundled
+
+    def _start_daemon(self, bundled: Path, name: str) -> subprocess.Popen[bytes]:
+        """Start a daemon that runs until its stdin closes."""
+        from running_process import daemon
+
+        daemon.write_sidecar(
+            name,
+            command=sys.executable,
+            args=["-c", "import sys; print('up', flush=True); sys.stdin.read()"],
+        )
+        with mock.patch.object(daemon, "_bundled_trampoline_path", return_value=bundled):
+            exe = daemon.hard_link_trampoline(name)
+        proc = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(proc.communicate, timeout=30)
+        assert proc.stdout is not None
+        self.assertEqual(proc.stdout.readline().strip(), b"up")
+        return proc
+
+    @unittest.skipIf(sys.platform == "darwin", "a padded Mach-O cannot be re-signed")
+    def test_second_version_starts_while_first_version_runs(self) -> None:
+        from running_process import daemon
+
+        original = _trampoline_binary().read_bytes()
+        first = self._start_daemon(self._package("a", original), "daemon-a")
+        # Trailing bytes change the size and content, but not what it does.
+        second = self._start_daemon(self._package("b", original + b"version b"), "daemon-b")
+
+        self.assertIsNone(first.poll())
+        self.assertIsNone(second.poll())
+        contents = {path.read_bytes() for path in daemon.assets_dir().iterdir()}
+        self.assertEqual(contents, {original, original + b"version b"})
+
+    @unittest.skipIf(sys.platform == "darwin", "signing rewrites the copied file")
+    def test_same_size_versions_and_old_path_are_kept_apart(self) -> None:
+        from running_process import daemon
+
+        ext = ".exe" if sys.platform == "win32" else ""
+        # The path used by package versions before #1425.
+        old_path = daemon.assets_dir() / f"daemon-trampoline{ext}"
+        old_path.write_bytes(b"version 0")
+        for content in (b"version 1", b"version 2"):
+            bundled = self._package(content.decode(), content)
+            with mock.patch.object(daemon, "_bundled_trampoline_path", return_value=bundled):
+                self.assertEqual(daemon.trampoline_source_path().read_bytes(), content)
+        self.assertEqual(old_path.read_bytes(), b"version 0")
+
+    @unittest.skipIf(sys.platform == "darwin", "signing rewrites the copied file")
+    def test_concurrent_first_starts_never_see_a_partial_file(self) -> None:
+        from running_process import daemon
+
+        content = b"first half, second half"
+        bundled = self._package("a", content)
+        half_written, second_began, first_checked = (threading.Event() for _ in range(3))
+
+        def slow_copyfile(source: Path, dest: Path, **_: object) -> Path:
+            """Overlap the two copies: the second begins in the middle of the first."""
+            with open(dest, "wb") as out:
+                if not half_written.is_set():
+                    out.write(content[:11])
+                    out.flush()
+                    half_written.set()
+                    self.assertTrue(second_began.wait(timeout=10))
+                    out.write(content[11:])
+                else:
+                    second_began.set()
+                    self.assertTrue(first_checked.wait(timeout=10))
+                    out.write(content)
+            return dest
+
+        def first_start() -> bytes:
+            try:
+                return daemon.trampoline_source_path().read_bytes()
+            finally:
+                first_checked.set()
+
+        def second_start() -> bytes:
+            self.assertTrue(half_written.wait(timeout=10))
+            return daemon.trampoline_source_path().read_bytes()
+
+        with (
+            mock.patch.object(daemon, "_bundled_trampoline_path", return_value=bundled),
+            # shutil.copy2 goes through this function too.
+            mock.patch.object(shutil, "copyfile", side_effect=slow_copyfile),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            first, second = pool.submit(first_start), pool.submit(second_start)
+            self.assertEqual(first.result(), content)
+            self.assertEqual(second.result(), content)
+        # One finished file, and no temporary files left behind.
+        self.assertEqual(len(list(daemon.assets_dir().iterdir())), 1)
+
+    def test_macos_signs_the_copy_before_it_gets_its_final_name(self) -> None:
+        from running_process import daemon
+
+        bundled = self._package("mac", b"mach-o")
+        signed: list[Path] = []
+
+        def codesign(command: list[str], **_: object) -> None:
+            signed.append(Path(command[-1]))
+            self.assertEqual(signed[-1].read_bytes(), b"mach-o")
+            self.assertEqual(list(daemon.assets_dir().iterdir()), signed)
+
+        with (
+            mock.patch.object(daemon.sys, "platform", "darwin"),
+            mock.patch.object(daemon, "_bundled_trampoline_path", return_value=bundled),
+            mock.patch.object(daemon.subprocess, "run", side_effect=codesign),
+        ):
+            dest = daemon.trampoline_source_path()
+            self.assertEqual(daemon.trampoline_source_path(), dest)
+            self.assertEqual(list(daemon.assets_dir().iterdir()), [dest])
+        self.assertEqual(len(signed), 1)
+        self.assertNotEqual(signed[0], dest)
+
+    def test_rename_refused_because_another_start_won(self) -> None:
+        """Windows refuses to replace a trampoline that is already running."""
+        from running_process import daemon
+
+        bundled = self._package("win", b"trampoline")
+
+        def refuse(source: str | Path, dest: str | Path) -> None:
+            shutil.copyfile(source, dest)
+            raise PermissionError("in use")
+
+        with (
+            mock.patch.object(daemon, "_bundled_trampoline_path", return_value=bundled),
+            mock.patch.object(daemon.os, "replace", side_effect=refuse),
+        ):
+            dest = daemon.trampoline_source_path()
+            self.assertEqual(list(daemon.assets_dir().iterdir()), [dest])
