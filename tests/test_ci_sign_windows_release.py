@@ -206,6 +206,7 @@ def test_every_publish_job_waits_for_windows_signing() -> None:
     assert job.index("sign_windows_release.py sign") < job.index("sign_windows_release.py check")
     assert job.index("sign_windows_release.py check") < job.index("upload-artifact")
     assert job.count("overwrite: true") == 4
-    for publisher in ("publish-pypi", "publish-release"):
-        assert "      - sign-windows\n" in _job(workflow, publisher)
-    assert "needs.sign-windows.result == 'success'" in _job(workflow, "publish-release")
+    release = _job(workflow, "publish-release")
+    assert "      - sign-windows\n" in release
+    assert "release_publish.py require-needs" in release
+    assert "      - publish-release\n" in _job(workflow, "publish")

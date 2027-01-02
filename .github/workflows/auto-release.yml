@@ -101,11 +101,11 @@ jobs:
     needs: detect-bump
     if: needs.detect-bump.outputs.should_release == 'true'
     outputs:
-      checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
-      release_tag: ${{ steps.meta.outputs.release_tag }}
+      # full, resume or dry-run: ci/release_publish.py::Mode
+      mode: ${{ steps.plan.outputs.mode }}
+      checkout_ref: ${{ steps.plan.outputs.checkout-ref }}
+      release_tag: ${{ steps.plan.outputs.release-tag }}
       version: ${{ steps.meta.outputs.version }}
-      pypi_complete: ${{ steps.registries.outputs.pypi_complete }}
-      crates_complete: ${{ steps.registries.outputs.crates_complete }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,13 +140,11 @@ jobs:
           set -euo pipefail
           python3 -m ci.version_check
 
-      - name: Resolve release version and fail on already-published release
+      - name: Resolve release version and tag
         id: meta
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
           RAW_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           VERSION="$(python3 - <<'PY'
@@ -189,112 +187,25 @@ jobs:
             exit 1
           fi
 
-          SEEN=""
-          for CANDIDATE in "$TAG" "$NORMALIZED_TAG" "v$NORMALIZED_TAG"; do
-            [ -z "$CANDIDATE" ] && continue
-            case " $SEEN " in
-              *" $CANDIDATE "*) continue ;;
-            esac
-            SEEN="$SEEN $CANDIDATE"
-
-            RELEASE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$CANDIDATE" 2>/dev/null || true)"
-            [ -z "$RELEASE_JSON" ] && continue
-
-            PUBLISHED_AT="$(RELEASE_JSON="$RELEASE_JSON" python3 - <<'PY'
-          import json
-          import os
-
-          data = json.loads(os.environ["RELEASE_JSON"])
-          print(data.get("published_at") or "")
-          PY
-            )"
-            if [ -n "$PUBLISHED_AT" ]; then
-              # This guard exists to stop a second publish of a version that
-              # already shipped. A dry run publishes nothing, so the guard has
-              # nothing to protect — and enforcing it there makes the dry run
-              # useless: between version bumps (the normal state of main) it
-              # aborts before a single build job runs, which is exactly what
-              # happened on the first attempt at run 30667355874.
-              if [ "$DRY_RUN" = "true" ]; then
-                echo "Release $CANDIDATE is already published at $PUBLISHED_AT" >&2
-                echo "dry run: continuing anyway so the build matrix is exercised" >&2
-              else
-                echo "Release $CANDIDATE is already published at $PUBLISHED_AT" >&2
-                exit 1
-              fi
-            fi
-          done
-
           echo "checkout_ref=$CHECKOUT_REF" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check PyPI and crates.io publish status
-        id: registries
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.meta.outputs.version }}"
-          export RP_VERSION="$VERSION"
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          import os
-          import urllib.error
-          import urllib.request
-
-          version = os.environ["RP_VERSION"]
-
-          # ----- PyPI -----
-          pypi_url = f"https://pypi.org/pypi/running_process/{version}/json"
-          try:
-              with urllib.request.urlopen(pypi_url, timeout=10) as resp:
-                  data = json.loads(resp.read())
-              urls = data.get("urls") or []
-              has_wheel = any(u.get("packagetype") == "bdist_wheel" for u in urls)
-              has_sdist = any(u.get("packagetype") == "sdist" for u in urls)
-              pypi_complete = has_wheel and has_sdist
-          except urllib.error.HTTPError as exc:
-              if exc.code == 404:
-                  pypi_complete = False
-              else:
-                  raise
-
-          # ----- crates.io -----
-          # Keep this in sync with PUBLISH_ORDER in the publish-crates job.
-          # Wave 7 of #165: post-consolidation crate set.
-          # Keep in dependency order, and in sync with PUBLISH_ORDER below.
-          # `running-process`'s `probe` feature depends on
-          # `running-process-probe`, and `running-process-probe-daemon`
-          # depends on both — so the probe crate must exist on crates.io
-          # before `running-process` can even resolve.
-          rust_crates = (
-              "running-process-protocol",
-              "running-process-platform-internal",
-              "running-process-probe",
-              "running-process",
-              "running-process-probe-daemon",
-              "running-process-py",
-          )
-
-          def crate_version_exists(name: str, version: str) -> bool:
-              url = f"https://crates.io/api/v1/crates/{name}/{version}"
-              try:
-                  with urllib.request.urlopen(url, timeout=10) as resp:
-                      json.loads(resp.read())
-                  return True
-              except urllib.error.HTTPError as exc:
-                  if exc.code == 404:
-                      return False
-                  raise
-
-          crates_existing = [c for c in rust_crates if crate_version_exists(c, version)]
-          crates_complete = len(crates_existing) == len(rust_crates)
-
-          print(f"pypi_complete={'true' if pypi_complete else 'false'}")
-          print(f"crates_complete={'true' if crates_complete else 'false'}")
-          PY
-          echo "registry status:"
-          cat "$GITHUB_OUTPUT" | tail -2
+      # Looks at GitHub, PyPI and crates.io, and stops when this version is
+      # finished or cannot be finished (docs/RELEASING.md, "Recovery").
+      - name: Plan the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RP_VERSION: ${{ steps.meta.outputs.version }}
+          CHECKOUT_REF: ${{ steps.meta.outputs.checkout_ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: >-
+          python3 ci/release_publish.py plan
+          --tag "$RELEASE_TAG" --version "$RP_VERSION"
+          --checkout-ref "$CHECKOUT_REF" --dry-run "$DRY_RUN"
 
   build-sidecars:
     # #447: build the Win10 ConPTY sidecar tarballs and emit the
@@ -306,6 +217,7 @@ jobs:
     name: Build ConPTY sidecars and manifest (#447)
     runs-on: ubuntu-latest
     needs: preflight
+    if: needs.preflight.outputs.mode != 'resume'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -457,10 +369,7 @@ jobs:
   build-wheels-linux-x86:
     name: Build wheels (linux x86)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: ubuntu-24.04
@@ -480,10 +389,7 @@ jobs:
   build-wheels-linux-arm:
     name: Build wheels (linux arm)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: ubuntu-24.04-arm
@@ -502,10 +408,7 @@ jobs:
   build-wheels-macos-x86:
     name: Build wheels (macos x86)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: macos-15-intel
@@ -516,10 +419,7 @@ jobs:
   build-wheels-macos-arm:
     name: Build wheels (macos arm)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: macos-15
@@ -530,10 +430,7 @@ jobs:
   build-wheels-windows-x86:
     name: Build wheels (windows x86)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: windows-2025
@@ -544,10 +441,7 @@ jobs:
   build-wheels-windows-arm:
     name: Build wheels (windows arm)
     needs: [preflight, build-sidecars]
-    # A dry run builds even when the version is already on PyPI; otherwise
-    # it skips the wheel jobs entirely and verifies nothing about them.
-    # Publishing stays gated separately on `dry_run != true`.
-    if: inputs.dry_run == true || needs.preflight.outputs.pypi_complete != 'true'
+    if: needs.preflight.outputs.mode != 'resume'
     uses: ./.github/workflows/_build.yml
     with:
       runs-on: windows-11-arm
@@ -558,6 +452,7 @@ jobs:
   build-binaries:
     name: Build standalone binaries (${{ matrix.target }})
     needs: [preflight, build-sidecars]
+    if: needs.preflight.outputs.mode != 'resume'
     # One runner family for every target (#561). Previously this matrix used
     # six native runners; cross-compiling from Linux removes five queues, and
     # the macOS/Windows runner classes are the scarce ones.
@@ -827,178 +722,22 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  publish-pypi:
-    name: Publish PyPI
-    runs-on: ubuntu-latest
-    needs:
-      - preflight
-      - lint-release-gate
-      - build-wheels-linux-x86
-      - build-wheels-linux-arm
-      - build-wheels-macos-x86
-      - build-wheels-macos-arm
-      - build-wheels-windows-x86
-      - build-wheels-windows-arm
-      - sign-windows
-      - native-shutdown
-      - native-spawn
-    if: inputs.dry_run != true && needs.preflight.outputs.pypi_complete != 'true'
-    environment: pypi
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.preflight.outputs.checkout_ref }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: wheels-*
-          path: dist
-          merge-multiple: true
-
-      - name: List wheel artifacts
-        shell: bash
-        run: ls -la dist
-
-      # 4.10.10 shipped a cp311-only wheel per platform, so every macOS,
-      # Linux and Windows user on any other interpreter fell back to a source
-      # build. Refuse to publish unless each wheel is ABI3 and every platform
-      # the matrix builds is present.
-      - name: Verify the wheel set is ABI3 and covers every platform
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m ci.wheel_abi_guard --release-dir dist
-
-      - name: Publish wheel distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist/
-          print-hash: true
-          skip-existing: true
-
-  publish-crates:
-    name: Publish crates.io
-    runs-on: ubuntu-latest
-    needs:
-      - preflight
-      - lint-release-gate
-      - build-sidecars
-      - publish-pypi
-      - native-shutdown
-      - native-spawn
-    # Run after PyPI either succeeds or was skipped (already-published).
-    # Skip the job entirely if every crate is already on crates.io.
-    if: |
-      always()
-      && inputs.dry_run != true
-      && needs.preflight.result == 'success'
-      && needs.lint-release-gate.result == 'success'
-      && needs.preflight.outputs.crates_complete != 'true'
-      && needs.build-sidecars.result == 'success'
-      && needs.native-shutdown.result == 'success'
-      && needs.native-spawn.result == 'success'
-      && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.preflight.outputs.checkout_ref }}
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "nightly-2026-11-13"
-
-      - name: Set up Soldr for crate publication
-        uses: forge-ci/setup-soldr@v0
-        with:
-          version: ${{ env.SOLDR_VERSION }}
-          cache: false
-          save-cache: "false"
-          prebuild-deps: none
-
-      # #447: stage the manifest so `cargo publish`'s implicit verify
-      # build reads the per-arch SHAs that match the tarballs uploaded
-      # to this release. Without this, build.rs reads the placeholder
-      # manifest at the repo root and bakes empty hashes.
-      - uses: actions/download-artifact@v4
-        with:
-          name: conpty-sidecars
-          path: sidecar-out
-
-      - name: Stage sidecar manifest at workspace root
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp sidecar-out/conpty-sidecar.sha256.toml ./conpty-sidecar.sha256.toml
-          python ci/render_conpty_sidecar_hashes.py
-          echo "Manifest staged for crate publish:"
-          cat ./conpty-sidecar.sha256.toml
-
-      - name: Publish crates in dependency order
-        shell: bash
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          RP_VERSION: ${{ needs.preflight.outputs.version }}
-        run: |
-          set -euo pipefail
-          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-            echo "::error::CARGO_REGISTRY_TOKEN secret is not set" >&2
-            exit 1
-          fi
-
-          # Publish protocol before platform: independent-spawn adds an
-          # optional versioned platform -> protocol dependency (#1202).
-          # Keep in sync with the rust_crates tuple in preflight's
-          # registry-check step.
-          # Publish platform before probe: the probe's module inventory depends
-          # on the platform facade (#974).
-          # Dependency order, not preference. `running-process` has a versioned
-          # dependency on `running-process-probe` (behind its `probe` feature),
-          # and `running-process-probe-daemon` depends on both, so publishing
-          # out of this order fails to resolve rather than merely being untidy.
-          PUBLISH_ORDER=(
-            running-process-protocol
-            running-process-platform-internal
-            running-process-probe
-            running-process
-            running-process-probe-daemon
-            running-process-py
-          )
-
-          # `cargo publish` already waits for the published crate to appear
-          # in the sparse index before returning success — that's the index
-          # the NEXT `cargo publish` reads when resolving deps, so cargo's
-          # own wait is sufficient. We don't add a second poll against the
-          # JSON API at /api/v1/crates/$name/$version because that endpoint
-          # propagates separately and can lag the index by several minutes,
-          # which would cause a spurious timeout (saw this on
-          # run 26152536023 with proto v3.2.1).
-          crate_visible() {
-            local name="$1" version="$2"
-            # crates.io answers 403 to a request without a User-Agent, which
-            # made every crate look unpublished, so a rerun after a partial
-            # publish died on "already uploaded" instead of skipping.
-            curl -sf -A "running-process-release (github.com/zackees/running-process)" \
-              "https://crates.io/api/v1/crates/$name/$version" >/dev/null
-          }
-
-          for crate in "${PUBLISH_ORDER[@]}"; do
-            if crate_visible "$crate" "$RP_VERSION"; then
-              echo "skip $crate $RP_VERSION — already on crates.io"
-              continue
-            fi
-            echo "publishing $crate $RP_VERSION"
-            soldr cargo publish --allow-dirty --no-verify -p "$crate"
-          done
-
+  # ── Publishing ──────────────────────────────────────────────────────────
+  # GitHub Release -> PyPI -> crates.io -> latest (REL-016). The registries get
+  # copies of the release's own files, so a retry never mixes two builds.
+  #
+  # Two paths lead to PyPI because GitHub skips a job when any job before it was
+  # skipped, and a resumed release skips every build. Giving the PyPI jobs
+  # `always()` instead would let them run after a failed release.
   publish-release:
     name: Publish GitHub Release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs:
       - preflight
       - lint-release-gate
+      - native-shutdown
+      - native-spawn
       - build-sidecars
       - build-wheels-linux-x86
       - build-wheels-linux-arm
@@ -1008,40 +747,28 @@ jobs:
       - build-wheels-windows-arm
       - build-binaries
       - sign-windows
-      - publish-pypi
-      - publish-crates
-      - native-shutdown
-      - native-spawn
-    if: |
-      always()
-      && inputs.dry_run != true
-      && needs.preflight.result == 'success'
-      && needs.lint-release-gate.result == 'success'
-      && needs.build-sidecars.result == 'success'
-      && needs.build-binaries.result == 'success'
-      && needs.sign-windows.result == 'success'
-      && needs.native-shutdown.result == 'success'
-      && needs.native-spawn.result == 'success'
-      && (needs.build-wheels-linux-x86.result == 'success' || needs.build-wheels-linux-x86.result == 'skipped')
-      && (needs.build-wheels-linux-arm.result == 'success' || needs.build-wheels-linux-arm.result == 'skipped')
-      && (needs.build-wheels-macos-x86.result == 'success' || needs.build-wheels-macos-x86.result == 'skipped')
-      && (needs.build-wheels-macos-arm.result == 'success' || needs.build-wheels-macos-arm.result == 'skipped')
-      && (needs.build-wheels-windows-x86.result == 'success' || needs.build-wheels-windows-x86.result == 'skipped')
-      && (needs.build-wheels-windows-arm.result == 'success' || needs.build-wheels-windows-arm.result == 'skipped')
-      && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
-      && (needs.publish-crates.result == 'success' || needs.publish-crates.result == 'skipped')
+    # The first step checks that every job above succeeded, so a failed gate
+    # fails this job instead of hiding it.
+    if: ${{ !cancelled() && needs.preflight.outputs.mode == 'full' }}
+    outputs:
+      release_tag: ${{ needs.preflight.outputs.release_tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: ${{ needs.preflight.outputs.checkout_ref }}
 
-      - uses: actions/download-artifact@v4
+      - name: Require every earlier job
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 ci/release_publish.py require-needs
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: wheels-*
           path: release-assets/wheels
           merge-multiple: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: binaries-*
           path: release-assets
@@ -1068,7 +795,7 @@ jobs:
       # #447: pull the prebuilt sidecar tarballs + manifest from
       # build-sidecars (the SAME bytes whose SHA the wheels and crate
       # were built against) and copy them into release-assets/.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: conpty-sidecars
           path: sidecar-out
@@ -1084,33 +811,270 @@ jobs:
           echo "Sidecar manifest:"
           cat release-assets/conpty-sidecar.sha256.toml
 
-      - name: Generate checksums
+      - name: Upload the files to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
+          RP_VERSION: ${{ needs.preflight.outputs.version }}
+        run: >-
+          python3 ci/release_publish.py create-draft
+          --tag "$RELEASE_TAG" --version "$RP_VERSION" --repo "$GH_REPO"
+          --dir release-assets
+
+      - name: Check the draft and make it public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
+        run: python3 ci/release_publish.py publish --tag "$RELEASE_TAG"
+
+  # ci-lint allows a PyPI token only in a job with this name (SEC-002).
+  publish:
+    name: Publish PyPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+      - preflight
+      - publish-release
+    # PyPI must not run after a failed or skipped release, so REL-016 forbids a
+    # status function here. GEN-043 wants one because a skipped job skips this.
+    if: needs.preflight.outputs.mode == 'full' # ci-lint: allow GEN-043 a full run skips no job, and REL-016 needs the implicit success()
+    environment: pypi
+    env:
+      RELEASE_TAG: ${{ needs.publish-release.outputs.release_tag }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
+
+      - name: Download the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$RELEASE_TAG" --dir release-files
+
+      - name: Check every file against SHA256SUMS
+        working-directory: release-files
+        run: sha256sum --check --strict SHA256SUMS
+
+      # 4.10.10 shipped a cp311-only wheel per platform, so every macOS,
+      # Linux and Windows user on any other interpreter fell back to a source
+      # build. Refuse to publish unless each wheel is ABI3 and every platform
+      # the matrix builds is present.
+      - name: Verify the wheel set is ABI3 and covers every platform
+        run: python3 -m ci.wheel_abi_guard --release-dir release-files
+
+      - name: Collect the files that PyPI lacks
+        id: stage
+        env:
+          RP_VERSION: ${{ needs.preflight.outputs.version }}
+        run: >-
+          python3 ci/release_publish.py stage-pypi
+          --version "$RP_VERSION" --dir release-files --dist dist
+
+      - name: Publish the release's distributions to PyPI
+        if: steps.stage.outputs.upload == 'true'
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+        with:
+          packages-dir: dist/
+          print-hash: true
+          skip-existing: true
+
+  # An earlier run published the GitHub Release and then stopped.
+  resume-release:
+    name: Check the published GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs:
+      - preflight
+      - lint-release-gate
+      - native-shutdown
+      - native-spawn
+    if: needs.preflight.outputs.mode == 'resume'
+    outputs:
+      release_tag: ${{ needs.preflight.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
+
+      - name: Check the release and make sure it is public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
+        run: python3 ci/release_publish.py publish --tag "$RELEASE_TAG"
+
+  # The same steps as publish; tests/test_ci_release_publish.py compares them.
+  resume-pypi:
+    name: Publish PyPI (resumed release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+      - preflight
+      - resume-release
+    environment: pypi
+    env:
+      RELEASE_TAG: ${{ needs.resume-release.outputs.release_tag }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
+
+      - name: Download the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "$RELEASE_TAG" --dir release-files
+
+      - name: Check every file against SHA256SUMS
+        working-directory: release-files
+        run: sha256sum --check --strict SHA256SUMS
+
+      # 4.10.10 shipped a cp311-only wheel per platform, so every macOS,
+      # Linux and Windows user on any other interpreter fell back to a source
+      # build. Refuse to publish unless each wheel is ABI3 and every platform
+      # the matrix builds is present.
+      - name: Verify the wheel set is ABI3 and covers every platform
+        run: python3 -m ci.wheel_abi_guard --release-dir release-files
+
+      - name: Collect the files that PyPI lacks
+        id: stage
+        env:
+          RP_VERSION: ${{ needs.preflight.outputs.version }}
+        run: >-
+          python3 ci/release_publish.py stage-pypi
+          --version "$RP_VERSION" --dir release-files --dist dist
+
+      - name: Publish the release's distributions to PyPI
+        if: steps.stage.outputs.upload == 'true'
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+        with:
+          packages-dir: dist/
+          print-hash: true
+          skip-existing: true
+
+  publish-crates:
+    name: Publish crates.io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs:
+      - preflight
+      - publish
+      - resume-pypi
+    # One of the two PyPI jobs must have succeeded. A skipped PyPI job used to be
+    # enough, so 4.10.21 to 4.10.23 reached crates.io although signing had failed
+    # and nothing else was published.
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.resume-pypi.result == 'success') }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "nightly-2026-11-13"
+
+      - name: Set up Soldr for crate publication
+        uses: forge-ci/setup-soldr@v0
+        with:
+          version: ${{ env.SOLDR_VERSION }}
+          cache: false
+          save-cache: "false"
+          prebuild-deps: none
+
+      # #447: stage the manifest so `cargo publish`'s implicit verify
+      # build reads the per-arch SHAs that match the tarballs on this
+      # release. Without this, build.rs reads the placeholder manifest at
+      # the repo root and bakes empty hashes. It comes from the release, so a
+      # resumed release bakes the same hashes.
+      - name: Download the release's sidecar manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
+        run: >-
+          gh release download "$RELEASE_TAG" --dir sidecar-out
+          --pattern conpty-sidecar.sha256.toml --pattern SHA256SUMS
+
+      - name: Check the sidecar manifest against SHA256SUMS
+        working-directory: sidecar-out
+        run: sha256sum --check --strict --ignore-missing SHA256SUMS
+
+      - name: Stage sidecar manifest at workspace root
         shell: bash
         run: |
           set -euo pipefail
-          cd release-assets
-          find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          cp sidecar-out/conpty-sidecar.sha256.toml ./conpty-sidecar.sha256.toml
+          python ci/render_conpty_sidecar_hashes.py
+          echo "Manifest staged for crate publish:"
+          cat ./conpty-sidecar.sha256.toml
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
+      - name: Publish crates in dependency order
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          RP_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error::CARGO_REGISTRY_TOKEN secret is not set" >&2
+            exit 1
+          fi
+
+          # Dependency order, from the one list the preflight also uses.
+          order="$(python3 ci/release_publish.py crates)"
+
+          # `cargo publish` already waits for the published crate to appear
+          # in the sparse index before returning success — that's the index
+          # the NEXT `cargo publish` reads when resolving deps, so cargo's
+          # own wait is sufficient. We don't add a second poll against the
+          # JSON API at /api/v1/crates/$name/$version because that endpoint
+          # propagates separately and can lag the index by several minutes,
+          # which would cause a spurious timeout (saw this on
+          # run 26152536023 with proto v3.2.1).
+          crate_visible() {
+            local name="$1" version="$2"
+            # crates.io answers 403 to a request without a User-Agent, which
+            # made every crate look unpublished, so a rerun after a partial
+            # publish died on "already uploaded" instead of skipping.
+            curl -sf -A "running-process-release (github.com/zackees/running-process)" \
+              "https://crates.io/api/v1/crates/$name/$version" >/dev/null
+          }
+
+          for crate in $order; do
+            if crate_visible "$crate" "$RP_VERSION"; then
+              echo "skip $crate $RP_VERSION — already on crates.io"
+              continue
+            fi
+            echo "publishing $crate $RP_VERSION"
+            soldr cargo publish --allow-dirty --no-verify -p "$crate"
+          done
+
+  # install.sh and install.ps1 follow "latest", so it moves last.
+  mark-latest:
+    name: Mark the release as latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs:
+      - preflight
+      - publish-crates
+    if: ${{ !cancelled() && needs.publish-crates.result == 'success' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          tag_name: ${{ needs.preflight.outputs.release_tag }}
-          name: running-process ${{ needs.preflight.outputs.version }}
-          body: |
-            ## Install (Python package)
+          ref: ${{ needs.preflight.outputs.checkout_ref }}
 
-            ```bash
-            pip install running-process==${{ needs.preflight.outputs.version }}
-            ```
-
-            ## Install (standalone `runpm` / `running-process-daemon` binaries)
-
-            ```bash
-            curl -LsSf https://github.com/${{ github.repository }}/releases/latest/download/install.sh | sh
-            ```
-
-            ```powershell
-            powershell -ExecutionPolicy Bypass -c "irm https://github.com/${{ github.repository }}/releases/latest/download/install.ps1 | iex"
-            ```
-          files: release-assets/*
-          fail_on_unmatched_files: true
+      - name: Move "latest" unless a newer version has it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
+        run: python3 ci/release_publish.py mark-latest --tag "$RELEASE_TAG"

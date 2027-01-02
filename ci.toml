@@ -166,7 +166,7 @@ cache  = "machine"
 # on. A workflow file that exists but is not declared here is GEN-008.
 [allow]
 workflows         = { "ci.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-preflight.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-preflight-rust.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "_build.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-linux.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-macos.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-windows.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-all-features.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "ci-output-shutdown.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "cache-budget.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "coverage.yml" = ["pull_request", "merge_group", "push:main", "schedule", "workflow_dispatch"], "auto-release.yml" = ["push:tag", "workflow_dispatch"] }
-actions           = ["actions/checkout", "actions/upload-artifact", "actions/download-artifact", "forge-ci/setup-soldr", "astral-sh/setup-uv"]
+actions           = ["actions/checkout", "actions/upload-artifact", "actions/download-artifact", "forge-ci/setup-soldr", "astral-sh/setup-uv", "pypa/gh-action-pypi-publish"]
 tools             = ["soldr", "uv", "python3", "yq", "git"]
 secrets           = []
 setup-uv          = { require = { save-cache = "plan" } }
@@ -177,13 +177,13 @@ setup-uv          = { require = { save-cache = "plan" } }
 # rather than pointing at a directory that does not exist.
 setup-soldr       = { only-in = "", require = { save-cache = "plan" } }
 platform-selector = "crates/running-process-platform-internal/src/lib.rs"
-# Read off the workflows: auto-release.yml's `publish-pypi` (id-token, OIDC to
-# PyPI) and ci.yml's / cache-budget.yml's `enforce-cache-budget` (actions:
+# Read off the workflows: auto-release.yml's `publish` and `resume-pypi`
+# (id-token, OIDC to PyPI) and ci.yml's / cache-budget.yml's `enforce-cache-budget` (actions:
 # write, to retire entries). Top-level permissions are capped at
 # contents:read + actions:read; any wider per-job grant must be listed here.
 # The merge queue's cancel-superseded and queue-cache-janitor jobs (GEN-022,
 # forge-ci/ci.yml#409/#405) also take actions: write.
-permissions = { "id-token: write" = ["publish-pypi"], "actions: write" = ["enforce-cache-budget", "cancel-superseded", "queue-cache-janitor"] }
+permissions = { "id-token: write" = ["publish", "resume-pypi"], "actions: write" = ["enforce-cache-budget", "cancel-superseded", "queue-cache-janitor"] }
 platform-code     = ["crates/running-process-platform-internal/src/**", "src/running_process/platforms/**"]
 
 # ── Publish ──────────────────────────────────────────────────────────────────
