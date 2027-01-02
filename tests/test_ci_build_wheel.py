@@ -78,6 +78,25 @@ class BuildTrampolineTest(unittest.TestCase):
             self.assertEqual(original_env["CARGO_TARGET_DIR"], "shared-target")
 
 
+class BuildTrampolineErrorTest(unittest.TestCase):
+    def test_cargo_prints_compiler_errors_where_a_failed_build_shows_them(self) -> None:
+        """Plain ``json`` puts them on stdout, which a failed build does not print."""
+        failed = subprocess.CompletedProcess(args=[], returncode=101, stdout="", stderr="")
+        with patch.object(build_wheel.subprocess, "run", return_value=failed) as run:
+            self.assertEqual(build_wheel.build_trampoline("release", env={}), 101)
+        self.assertIn("--message-format=json-render-diagnostics", run.call_args.args[0])
+
+
+class ManylinuxCodegenTest(unittest.TestCase):
+    def test_container_builds_use_llvm(self) -> None:
+        """soldr's default Linux code generator needs glibc 2.34; manylinux_2_28 has 2.28."""
+        workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "_build.yml"
+        self.assertIn(
+            "codegen-backend: ${{ inputs.container != '' && 'llvm' || '' }}",
+            workflow.read_text(encoding="utf-8"),
+        )
+
+
 class PreserveDevPdbTest(unittest.TestCase):
     def test_keeps_the_exact_wheel_build_artifact(self) -> None:
         triple = "x86_64-pc-windows-msvc"
