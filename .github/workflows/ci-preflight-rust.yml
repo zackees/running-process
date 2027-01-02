@@ -135,8 +135,6 @@ jobs:
           # already using it, and rustc can find itself without libLLVM.
           dylint: true
           dylint-toolchain: nightly-2026-11-13
-          cargo-dylint-version: "6.6.0"
-          dylint-link-version: "6.6.0"
           dylint-output-cache: false
           # Same restore conflict as ci.yml:lint (forge-ci/setup-soldr#887).
           solo-toolchain-cache: false

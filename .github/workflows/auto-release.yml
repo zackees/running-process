@@ -423,8 +423,6 @@ jobs:
         uses: forge-ci/setup-soldr@v0
         with:
           dylint: true
-          cargo-dylint-version: 6.6.0
-          dylint-link-version: 6.6.0
           dylint-toolchain: nightly-2026-11-13
           cache: true
           cache-key-suffix: lint

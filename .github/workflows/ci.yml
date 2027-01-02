@@ -135,8 +135,6 @@ jobs:
           prebuild-deps: none
           dylint: true
           dylint-toolchain: nightly-2026-11-13
-          cargo-dylint-version: "6.6.0"
-          dylint-link-version: "6.6.0"
           dylint-output-cache: false
           # TEMPORARY: dylint-cache and solo-toolchain-cache both restore the
           # nightly toolchain, and `soldr dylint prepare` then fails with a
