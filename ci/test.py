@@ -770,6 +770,7 @@ def _main(argv: list[str] | None, previous: dict[str, str | None]) -> int:
         os.environ["CARGO_TARGET_DIR"] = str(_rust_coverage_profile_dir(coverage_env))
         # Soldr must retain cargo-llvm-cov's instrumenting wrapper instead of
         # replacing it with its normal cache wrapper on each Cargo invocation.
+        # soldr-lint-ci: allow managed-build-defaults -- coverage needs cargo-llvm-cov's wrapper
         os.environ["SOLDR_RUSTC_WRAPPER"] = coverage_env["RUSTC_WRAPPER"]
         # The external-test contract requires cleaning after the environment
         # is established and before any instrumented binary is built.
